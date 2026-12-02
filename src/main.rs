@@ -1254,6 +1254,35 @@ mod tests {
     }
 
     #[test]
+    fn the_playhead_follows_a_click_and_drags_from_its_handle() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        rt.frame(0.0); // the second pass lays out the wave width and the playhead strip
+        let (x, y) = rt.find("waveform").unwrap();
+        let ([_, _, w, _], _) = rt.presented("waveform").unwrap();
+        let dur = rt.state.duration();
+
+        // a plain click jumps even while the song is playing
+        rt.state.playing = true;
+        rt.pointer_down(x - w * 0.4, y);
+        rt.pointer_up(x - w * 0.4, y);
+        rt.frame(0.016);
+        let clicked = rt.state.playhead;
+        assert!(clicked > 0.5 && clicked < dur * 0.2, "the click moved the playhead: {clicked}");
+        assert!(rt.state.a.is_none() && rt.state.b.is_none(), "no selection left behind");
+
+        // the strip over the cursor drags it
+        rt.state.playing = false;
+        let (hx, hy) = rt.find("playhead-handle").expect("the playhead strip exists");
+        rt.pointer_down(hx, hy);
+        rt.pointer_move(hx + w * 0.25, hy);
+        rt.pointer_up(hx + w * 0.25, hy);
+        rt.frame(0.016);
+        let dragged = rt.state.playhead;
+        assert!(dragged > clicked + dur * 0.15, "the drag moved it to {dragged}");
+    }
+
+    #[test]
     fn saving_a_fragment_puts_it_in_the_strip() {
         let mut rt = demo_rt();
         rt.frame(0.0);

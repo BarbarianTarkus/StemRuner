@@ -809,11 +809,11 @@ fn ab_drag(s: &mut State, d: &mut Drag, tx: &mut Tx) {
             }
             let (Some(a), Some(b)) = (s.a, s.b) else { return };
             if b - a < 0.15 {
+                // a click, not a drag: drop the degenerate selection and jump there,
+                // even mid-playback, like any player's scrub bar
                 s.a = None;
                 s.b = None;
-                if !s.playing {
-                    s.seek(a);
-                }
+                s.seek(a);
             }
             s.sync_engine();
         }
@@ -920,7 +920,7 @@ fn waveform(s: &State, p: &Pal, dark: bool) -> El {
     let mut wave_el = el()
         .key("waveform")
         .role("group")
-        .label("Forma de onda: arrastra para marcar A-B, rueda para acercar, Mayús+rueda para mover")
+        .label("Forma de onda: clic para mover el cursor, arrastra para marcar A-B, rueda para acercar")
         .w_full()
         .h(165.0)
         .radius(8.0)
@@ -971,6 +971,31 @@ fn waveform(s: &State, p: &Pal, dark: bool) -> El {
                     }
                 })
         };
+        // the playing cursor, as a wide strip: the pointer turns into a scrub cursor and drags it
+        let head_x = ((s.playhead - start) / span_min) as f32 * wave_w;
+        wave_el = wave_el.child(
+            el()
+                .key("playhead-handle")
+                .role("slider")
+                .label("Mover el cursor de reproducción")
+                .absolute(head_x - 7.0, 0.0)
+                .w(14.0)
+                .h(165.0)
+                .cursor(Cursor::ResizeEw)
+                .on_drag(|s: &mut State, d: &mut Drag, _tx: &mut Tx| {
+                    let (_, span) = s.view_range();
+                    let w = s.wave_w.max(1.0) as f64;
+                    match d.phase {
+                        Phase::Down => s.drag_from = Some(s.playhead),
+                        Phase::Move => {
+                            if let Some(from) = s.drag_from {
+                                s.seek(from + d.dx as f64 / w * span);
+                            }
+                        }
+                        Phase::Up => s.drag_from = None,
+                    }
+                }),
+        );
         if let (Some(a), Some(b)) = (a, b) {
             wave_el = wave_el.child(grab("handle-a".into(), a, false, "Mover el inicio A"));
             wave_el = wave_el.child(grab("handle-b".into(), b, true, "Mover el final B"));
