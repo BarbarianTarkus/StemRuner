@@ -324,7 +324,7 @@ impl Engine {
             region: None,
             gap: 0.0,
             wait: 0.0,
-            stretch: Stretch::preset_default(2, sample_rate),
+            stretch: Stretch::new(2, (sample_rate as f32 * 0.2) as usize, (sample_rate as f32 * 0.03) as usize),
             input: Vec::new(),
         };
         voice.apply(Cmd::Region(region));
