@@ -1,0 +1,39 @@
+[package]
+name = "stem-runer"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+hot = ["rune/hot"]
+
+[dependencies]
+cpal = "0.18.2"
+# native-file-dialog: the Open dialog lives in Rune, and it is off by default
+rune = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237", features = ["native-file-dialog"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+signalsmith-stretch = "0.1.3"
+symphonia = { version = "0.6.1", features = ["mp3", "flac", "wav"] }
+
+# Cargo does not inherit [patch.crates-io] from dependencies; keep these on the same URL and rev as `rune`.
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+
+[profile.rune-hot]
+inherits = "dev"
+debug = 0
+incremental = true
+
+[profile.rune-hot.package.png]
+opt-level = 3
+
+[profile.rune-hot.package.fdeflate]
+opt-level = 3

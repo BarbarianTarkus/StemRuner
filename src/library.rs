@@ -1,0 +1,152 @@
+//! Songs and their named fragments, persisted as JSON in the user's app data.
+
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+pub struct Library {
+    #[serde(default)]
+    pub songs: Vec<Song>,
+    /// Where to save; `None` keeps a library in memory only (headless tests).
+    #[serde(skip)]
+    path: Option<PathBuf>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Song {
+    pub path: PathBuf,
+    #[serde(default)]
+    pub fragments: Vec<Fragment>,
+    /// Length in seconds, filled in the first time the song is decoded.
+    #[serde(default)]
+    pub secs: Option<f64>,
+    /// When it was added, in unix seconds.
+    #[serde(default)]
+    pub added: u64,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Fragment {
+    pub name: String,
+    pub a: f64,
+    pub b: f64,
+    pub speed: f32,
+}
+
+impl Song {
+    /// The album or artist folder the file came from, shown under the title.
+    pub fn folder(&self) -> Option<String> {
+        self.path
+            .parent()
+            .and_then(|dir| dir.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+    }
+
+    pub fn name(&self) -> String {
+        self.path
+            .file_stem()
+            .map_or_else(|| self.path.display().to_string(), |n| n.to_string_lossy().into_owned())
+    }
+}
+
+/// The app's data folder, shared with `settings.json`.
+pub fn store_dir() -> Option<PathBuf> {
+    let base = std::env::var_os("APPDATA").map(PathBuf::from).or_else(|| std::env::current_dir().ok())?;
+    Some(base.join("StemRuner"))
+}
+
+fn store() -> Option<PathBuf> {
+    store_dir().map(|dir| dir.join("library.json"))
+}
+
+impl Library {
+    pub fn load() -> Self {
+        let Some(path) = store() else {
+            return Self::default();
+        };
+        let mut lib: Self = std::fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        lib.path = Some(path);
+        lib
+    }
+
+    pub fn save(&self) {
+        let Some(path) = &self.path else { return };
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(json) = serde_json::to_vec_pretty(self) {
+            let _ = std::fs::write(path, json);
+        }
+    }
+
+    /// Index of the song at `path`, adding it when new.
+    pub fn add(&mut self, path: PathBuf) -> usize {
+        if let Some(i) = self.songs.iter().position(|s| s.path == path) {
+            return i;
+        }
+        self.songs.push(Song { path, fragments: Vec::new(), secs: None, added: now() });
+        self.save();
+        self.songs.len() - 1
+    }
+
+    pub fn has(&self, path: &Path) -> bool {
+        self.songs.iter().any(|s| s.path == path)
+    }
+}
+
+/// Seconds since the unix epoch.
+pub fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// "Hoy", "Ayer" or "12 mar" for a unix timestamp.
+pub fn date_label(at: u64) -> String {
+    const MONTHS: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+    let day = |secs: u64| secs / 86_400;
+    let today = day(now());
+    let when = day(at);
+    if at == 0 || when > today {
+        return String::new();
+    }
+    match today - when {
+        0 => "Hoy".to_string(),
+        1 => "Ayer".to_string(),
+        _ => {
+            let (_, month, day_of_month) = civil(at / 86_400);
+            format!("{} {}", day_of_month, MONTHS[(month - 1) as usize])
+        }
+    }
+}
+
+/// Days since 1970-01-01 to (year, month, day); Howard Hinnant's civil_from_days.
+fn civil(days: u64) -> (i64, u32, u32) {
+    let z = days as i64 + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_read_as_today_yesterday_or_a_day() {
+        assert_eq!(date_label(0), "");
+        assert_eq!(date_label(now()), "Hoy");
+        assert_eq!(date_label(now() - 86_400), "Ayer");
+        // 2007-09-02
+        assert_eq!(date_label(1_188_691_200), "2 sep");
+    }
+}

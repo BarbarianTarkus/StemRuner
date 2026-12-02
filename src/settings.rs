@@ -1,0 +1,134 @@
+//! Keyboard shortcuts: the key each action answers to, saved beside the library.
+
+use rune::Key;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+/// Every rebindable action: (id, label, default key).
+pub const ACTIONS: [(&str, &str, &str); 8] = [
+    ("play", "Reproducir / pausa", "Espacio"),
+    ("back", "Retroceder 2 s", "←"),
+    ("forward", "Avanzar 2 s", "→"),
+    ("clear", "Quitar A-B", "Esc"),
+    ("zoom-in", "Acercar la onda", "+"),
+    ("zoom-out", "Alejar la onda", "-"),
+    ("metro", "Metrónomo", "M"),
+    ("settings", "Abrir los atajos", "K"),
+];
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+pub struct Settings {
+    /// Only the bindings the user changed, as (action, key).
+    #[serde(default)]
+    keys: Vec<(String, String)>,
+    /// Where to save; `None` keeps the settings in memory only (headless tests).
+    #[serde(skip)]
+    path: Option<PathBuf>,
+}
+
+/// The name a key is saved and shown as; `None` for keys that can't be a shortcut.
+pub fn key_name(key: &Key) -> Option<String> {
+    Some(match key {
+        Key::Text(t) if t == " " => "Espacio".into(),
+        Key::Text(t) if !t.trim().is_empty() => t.to_uppercase(),
+        Key::Text(_) => return None,
+        Key::Enter => "Enter".into(),
+        Key::Tab => "Tab".into(),
+        Key::Backspace => "Retroceso".into(),
+        Key::Delete => "Supr".into(),
+        Key::Left => "←".into(),
+        Key::Right => "→".into(),
+        Key::Up => "↑".into(),
+        Key::Down => "↓".into(),
+        Key::Home => "Inicio".into(),
+        Key::End => "Fin".into(),
+        Key::PageUp => "RePág".into(),
+        Key::PageDown => "AvPág".into(),
+        Key::Insert => "Insert".into(),
+        Key::Escape => "Esc".into(),
+        _ => return None,
+    })
+}
+
+fn store() -> Option<PathBuf> {
+    crate::library::store_dir().map(|dir| dir.join("settings.json"))
+}
+
+impl Settings {
+    pub fn load() -> Self {
+        let Some(path) = store() else { return Self::default() };
+        let mut s: Self = std::fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        s.path = Some(path);
+        s
+    }
+
+    pub fn save(&self) {
+        let Some(path) = &self.path else { return };
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(json) = serde_json::to_vec_pretty(self) {
+            let _ = std::fs::write(path, json);
+        }
+    }
+
+    /// The key `action` answers to, or its default.
+    pub fn binding(&self, action: &str) -> String {
+        self.keys
+            .iter()
+            .find(|(id, _)| id == action)
+            .map(|(_, key)| key.clone())
+            .unwrap_or_else(|| {
+                ACTIONS
+                    .iter()
+                    .find(|(id, _, _)| *id == action)
+                    .map_or_else(String::new, |(_, _, key)| (*key).to_string())
+            })
+    }
+
+    pub fn set(&mut self, action: &str, key: &str) {
+        self.keys.retain(|(id, _)| id != action);
+        self.keys.push((action.to_string(), key.to_string()));
+    }
+
+    /// A shortcut every action can't share: the other action bound to `key`, if any.
+    pub fn holder(&self, action: &str, key: &str) -> Option<&'static str> {
+        ACTIONS
+            .iter()
+            .map(|(id, _, _)| *id)
+            .find(|id| *id != action && self.binding(id).eq_ignore_ascii_case(key))
+    }
+
+    pub fn reset(&mut self) {
+        self.keys.clear();
+        self.save();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_are_named_and_defaults_hold() {
+        assert_eq!(key_name(&Key::Text(" ".into())).unwrap(), "Espacio");
+        assert_eq!(key_name(&Key::Text("a".into())).unwrap(), "A");
+        assert_eq!(key_name(&Key::Left).unwrap(), "←");
+        let s = Settings::default();
+        assert_eq!(s.binding("play"), "Espacio");
+        assert_eq!(s.binding("zoom-in"), "+");
+    }
+
+    #[test]
+    fn a_rebinding_replaces_the_old_key() {
+        let mut s = Settings::default();
+        s.set("play", "P");
+        assert_eq!(s.binding("play"), "P");
+        assert_eq!(s.holder("forward", "p"), Some("play"));
+        s.reset();
+        assert_eq!(s.binding("play"), "Espacio");
+    }
+}
