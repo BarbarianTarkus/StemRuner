@@ -22,6 +22,15 @@ pub struct Settings {
     /// Seconds of silence before the A-B loop starts again.
     #[serde(default)]
     pub gap: f32,
+    /// Folder holding the separation environment; `None` uses the default.
+    #[serde(default)]
+    pub stem_dir: Option<PathBuf>,
+    /// A venv with audio-separator already installed, used instead of the managed one.
+    #[serde(default)]
+    pub stem_env: Option<PathBuf>,
+    /// Folder with models the user already downloaded, instead of the managed one.
+    #[serde(default)]
+    pub stem_models: Option<PathBuf>,
     /// Where to save; `None` keeps the settings in memory only (headless tests).
     #[serde(skip)]
     path: Option<PathBuf>,
