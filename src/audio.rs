@@ -391,6 +391,30 @@ pub struct Engine {
     _stream: cpal::Stream,
 }
 
+/// Resamples interleaved stereo to another rate so every clip keeps its seconds
+/// and pitch in the same stream. Linear is enough for the upsample we do (44.1 or
+/// 48 kHz stems into a 48 or 96 kHz song): no aliasing images appear below Nyquist.
+fn resample(samples: &[f32], from: u32, to: u32) -> Arc<Vec<f32>> {
+    let frames = samples.len() / 2;
+    if from == to || frames == 0 {
+        return Arc::new(samples.to_vec());
+    }
+    let out_frames = (frames as f64 * to as f64 / from as f64).round().max(1.0) as usize;
+    let step = from as f64 / to as f64;
+    let mut out = Vec::with_capacity(out_frames * 2);
+    for i in 0..out_frames {
+        let x = i as f64 * step;
+        let i0 = (x as usize).min(frames - 1);
+        let i1 = (i0 + 1).min(frames - 1);
+        let f = (x - i0 as f64) as f32;
+        for c in 0..2 {
+            let a = samples[i0 * 2 + c];
+            out.push(a + (samples[i1 * 2 + c] - a) * f);
+        }
+    }
+    Arc::new(out)
+}
+
 impl Engine {
     pub fn open(
         samples: Arc<Vec<f32>>,
@@ -431,7 +455,10 @@ impl Engine {
         });
         let voices = clips
             .into_iter()
-            .map(|(samples, rate, gain)| Voice::new(samples, rate, speed, gain))
+            .map(|(samples, rate, gain)| {
+                let samples = if rate == sample_rate { samples } else { resample(&samples, rate, sample_rate) };
+                Voice::new(samples, sample_rate, speed, gain)
+            })
             .collect();
         let mut mixer = Mixer::new(voices);
         mixer.apply(Cmd::Region(region));
@@ -754,5 +781,28 @@ mod tests {
         }
         assert!(out.iter().all(|v| *v == 0.0), "muted lanes are silent");
         assert!(mixer.clock().0 > before, "the clock voice still advances when everything is muted");
+    }
+
+    #[test]
+    fn a_lane_at_another_rate_keeps_its_seconds_and_pitch() {
+        use std::f32::consts::TAU;
+        // a 440 Hz tone recorded at 44.1 kHz, resampled into a 48 kHz stream
+        let (from, to) = (44_100u32, 48_000u32);
+        let frames = from as usize * 2;
+        let mut samples = Vec::with_capacity(frames * 2);
+        for i in 0..frames {
+            let v = (i as f32 / from as f32 * 440.0 * TAU).sin() * 0.5;
+            samples.push(v);
+            samples.push(v);
+        }
+        let out = resample(&samples, from, to);
+        let expected = (frames as f64 * to as f64 / from as f64).round() as usize;
+        assert!(((out.len() / 2) as i64 - expected as i64).abs() <= 1, "{} frames, wanted {expected}", out.len() / 2);
+
+        let mono: Vec<f32> = out.chunks(2).map(|c| (c[0] + c[1]) * 0.5).collect();
+        let win = &mono[to as usize / 4..to as usize / 4 + to as usize * 2 / 5];
+        let crossings = win.windows(2).filter(|w| (w[0] <= 0.0) != (w[1] <= 0.0)).count();
+        let hz = crossings as f32 / 2.0 / (win.len() as f32 / to as f32);
+        assert!((hz - 440.0).abs() < 25.0, "a 44.1 kHz lane in a 48 kHz stream plays {hz:.0} Hz, not 440");
     }
 }
