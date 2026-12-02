@@ -4,13 +4,15 @@ use std::sync::Arc;
 
 use rune::tok::{self, type_};
 use rune::{
-    Cursor, Cx, Color, Drag, El, LineCap, Phase, PointerButton, ScrollSpec, Shape, Tx, WheelEvent,
+    Cursor, Cx, Color, Drag, El, FileDialogOptions, LineCap, Phase, PointerButton, ScrollSpec,
+    Shape, Tx, WheelEvent,
     canvas_with,
     col, el, row, text, text_input,
 };
 
 use crate::library;
 use crate::settings;
+use crate::stems::{self, StemFilter, StemState};
 use crate::{Filter, State};
 
 /// The mock's palette: near-black panels, one blue action colour, teal for the loop.
@@ -79,6 +81,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(main_col(s, &p, dark));
     if s.show_settings {
         root = root.child(settings_panel(s, &p));
+    }
+    if s.stems.show_install {
+        root = root.child(install_panel(s, &p));
+    }
+    if s.stems.show_separate {
+        root = root.child(separate_panel(s, &p));
     }
     if s.drop_hot {
         root = root.child(
@@ -1064,6 +1072,71 @@ fn practice(s: &State, p: &Pal) -> El {
         .on_press(|s: &mut State| s.cycle_beat())
         .child(text(format!("{}/4", s.beat)).font(type_::BODY).color(p.text));
 
+    let controls = row()
+        .w_full()
+        .gap(8.0)
+        .items_center()
+        .child(metro)
+        .child(group(
+            p,
+            vec![
+                flat(p, "bpm-down", "−").on_press(|s: &mut State| s.set_bpm(s.bpm - 4.0)),
+                flat(p, "bpm", &format!("{:.0} BPM", s.bpm))
+                    .on_press(|s: &mut State| s.set_bpm(120.0)),
+                flat(p, "bpm-up", "+").on_press(|s: &mut State| s.set_bpm(s.bpm + 4.0)),
+            ],
+        ))
+        .child(beats)
+        .child(group(
+            p,
+            vec![
+                flat(p, "gap-down", "−").on_press(|s: &mut State| s.set_gap(s.gap - 0.5)),
+                flat(p, "gap", &format!("{} s", s.gap))
+                    .on_press(|s: &mut State| s.set_gap(0.0)),
+                flat(p, "gap-up", "+").on_press(|s: &mut State| s.set_gap(s.gap + 0.5)),
+            ],
+        ))
+        .child(el().grow(1.0))
+        .child(if s.wave_w >= 780.0 {
+            text("Arrastra sobre la onda o usa A / B para marcar el bucle")
+                .font(type_::MONO_CAPTION)
+                .color(p.subtle)
+        } else {
+            el()
+        })
+        .child(stems_button(s, p));
+
+    // The detected tempo sits in the roomy title row; the controls row is too tight for it.
+    let mut head = row()
+        .w_full()
+        .items_center()
+        .gap(8.0)
+        .child(
+            text("VELOCIDAD DE PRÁCTICA (TONO PRESERVADO)")
+                .font(type_::SECTION)
+                .color(p.muted),
+        )
+        .child(el().grow(1.0));
+    if let Some(bpm) = s.detected_bpm {
+        let on = (s.bpm - bpm).abs() < 0.5;
+        head = head.child(
+            tag_chip(p, "bpm-auto", &format!("Auto · {bpm:.0}"), on)
+                .on_press(|s: &mut State| s.apply_detected_bpm()),
+        );
+    }
+    let head = head.child(
+        el()
+            .key("speed-reset")
+            .role("button")
+            .label("Volver a 1.00×")
+            .px(4.0)
+            .py(2.0)
+            .radius(4.0)
+            .hover_fill(p.card)
+            .on_press(|s: &mut State| s.set_speed(1.0))
+            .child(text("Restablecer 1.00×").font(type_::MONO_CAPTION).color(p.accent)),
+    );
+
     col()
         .w_full()
         .gap(9.0)
@@ -1072,30 +1145,7 @@ fn practice(s: &State, p: &Pal) -> El {
         .radius(10.0)
         .fill(p.panel)
         .border(1.0, p.line)
-        .child(
-            row()
-                .w_full()
-                .items_center()
-                .gap(8.0)
-                .child(
-                    text("VELOCIDAD DE PRÁCTICA (TONO PRESERVADO)")
-                        .font(type_::SECTION)
-                        .color(p.muted),
-                )
-                .child(el().grow(1.0))
-                .child(
-                    el()
-                        .key("speed-reset")
-                        .role("button")
-                        .label("Volver a 1.00×")
-                        .px(4.0)
-                        .py(2.0)
-                        .radius(4.0)
-                        .hover_fill(p.card)
-                        .on_press(|s: &mut State| s.set_speed(1.0))
-                        .child(text("Restablecer 1.00×").font(type_::MONO_CAPTION).color(p.accent)),
-                ),
-        )
+        .child(head)
         .child(
             row()
                 .w_full()
@@ -1114,40 +1164,30 @@ fn practice(s: &State, p: &Pal) -> El {
                 )),
         )
         .child(el().w_full().h(1.0).fill(p.line))
-        .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .items_center()
-                .child(metro)
-                .child(group(
-                    p,
-                    vec![
-                        flat(p, "bpm-down", "−").on_press(|s: &mut State| s.set_bpm(s.bpm - 4.0)),
-                        flat(p, "bpm", &format!("{:.0} BPM", s.bpm))
-                            .on_press(|s: &mut State| s.set_bpm(120.0)),
-                        flat(p, "bpm-up", "+").on_press(|s: &mut State| s.set_bpm(s.bpm + 4.0)),
-                    ],
-                ))
-                .child(beats)
-                .child(group(
-                    p,
-                    vec![
-                        flat(p, "gap-down", "−").on_press(|s: &mut State| s.set_gap(s.gap - 0.5)),
-                        flat(p, "gap", &format!("{} s", s.gap))
-                            .on_press(|s: &mut State| s.set_gap(0.0)),
-                        flat(p, "gap-up", "+").on_press(|s: &mut State| s.set_gap(s.gap + 0.5)),
-                    ],
-                ))
-                .child(el().grow(1.0))
-                .child(if s.wave_w >= 780.0 {
-                    text("Arrastra sobre la onda o usa A / B para marcar el bucle")
-                        .font(type_::MONO_CAPTION)
-                        .color(p.subtle)
-                } else {
-                    el()
-                }),
-        )
+        .child(controls)
+}
+
+/// The way into phase 2: the install dialog, or the separation picker once ready.
+fn stems_button(s: &State, p: &Pal) -> El {
+    let ready = s.stems.installed();
+    el()
+        .key("stems")
+        .role("button")
+        .label("Stems")
+        .px(10.0)
+        .py(5.0)
+        .gap(7.0)
+        .items_center()
+        .radius(7.0)
+        .fill(p.card)
+        .border(1.0, p.line)
+        .hover_fill(p.group)
+        .on_press(|s: &mut State| {
+            s.show_settings = false;
+            s.stems.open();
+        })
+        .child(dot(if ready { p.teal } else { p.muted.alpha(0.6) }))
+        .child(text("Stems").font(type_::LABEL).color(p.text))
 }
 
 fn save_row(s: &State, p: &Pal) -> El {
@@ -1503,6 +1543,727 @@ fn settings_panel(s: &State, p: &Pal) -> El {
                                 s.capturing = None;
                             }),
                         ),
+                ),
+        )
+}
+
+fn badge(label: &str, color: Color) -> El {
+    el()
+        .px(7.0)
+        .py(2.0)
+        .radius(5.0)
+        .fill(color.alpha(0.14))
+        .border(1.0, color.alpha(0.35))
+        .child(text(label.to_string()).font(type_::SECTION).color(color))
+}
+
+fn progress_bar(p: &Pal, frac: f32, h: f32) -> El {
+    let frac = frac.clamp(0.0, 1.0);
+    let mut bar = row().w_full().h(h).radius(h * 0.5).fill(p.deep).clip_rounded(h * 0.5);
+    if frac > 0.0 {
+        bar = bar.child(el().w_frac(frac).h(h).fill(p.accent));
+    }
+    bar
+}
+
+fn spec_row(p: &Pal, label: &str, value: String, color: Color) -> El {
+    row()
+        .w_full()
+        .gap(10.0)
+        .items_center()
+        .child(text(label).font(type_::LABEL).color(p.muted))
+        .child(el().grow(1.0))
+        .child(text(value).font(type_::MONO_CAPTION).color(color).truncate())
+}
+
+fn install_stage(s: &State) -> usize {
+    if s.stems.installed() {
+        4
+    } else if s.stems.busy {
+        match s.stems.step {
+            0 | 1 => 0,
+            2 => 1,
+            3 => 2,
+            _ => 3,
+        }
+    } else {
+        0
+    }
+}
+
+fn install_step(s: &State, p: &Pal, i: usize, title: &str, sub: &str) -> El {
+    let stage = install_stage(s);
+    let done = stage > i;
+    let active = s.stems.busy && stage == i;
+    let circle = el()
+        .w(16.0)
+        .h(16.0)
+        .radius(8.0)
+        .fill(if done { p.teal } else if active { p.accent } else { p.card })
+        .center()
+        .child(
+            text(if done { "✓".to_string() } else { format!("{}", i + 1) })
+                .font(type_::MONO_CAPTION)
+                .color(if done || active { Color::WHITE } else { p.muted }),
+        );
+    col()
+        .w_frac(0.235)
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(5.0)
+        .padding(10.0)
+        .radius(9.0)
+        .fill(if active { p.accent.alpha(0.08) } else { p.group })
+        .border(1.0, if active { p.accent.alpha(0.45) } else { p.line })
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .items_center()
+                .child(circle)
+                .child(text(title).font(type_::LABEL).color(p.text).truncate()),
+        )
+        .child(text(sub).font(type_::MONO_CAPTION).color(p.muted).truncate())
+}
+
+fn install_panel(s: &State, p: &Pal) -> El {
+    let hw = &s.stems.hw;
+    let ready = s.stems.installed();
+    let busy = s.stems.busy;
+    let amber = c("#F59E0B");
+    let state_label = if ready { "Listo" } else if busy { "Instalando" } else { "Pendiente" };
+    let state_color = if ready { p.teal } else if busy { p.accent } else { p.muted };
+    let space = if hw.free_gb > 0.0 {
+        format!("~{:.1} GB · {:.1} GB libres", stems::NEEDED_GB, hw.free_gb)
+    } else {
+        format!("~{:.1} GB · espacio desconocido", stems::NEEDED_GB)
+    };
+    let tight = hw.free_gb > 0.0 && hw.free_gb < stems::NEEDED_GB;
+
+    let steps = row()
+        .w_full()
+        .gap(8.0)
+        .items_center()
+        .child(install_step(s, p, 0, "Python 3.11", "Portable · ~42 MB"))
+        .child(install_step(s, p, 1, "venv aislado", "Sin tocar el sistema"))
+        .child(install_step(s, p, 2, "audio-separator", "Con PyTorch y ONNX"))
+        .child(install_step(s, p, 3, "Catálogo JSON", "Modelos disponibles"));
+
+    let note_color = if s.stems.error.is_some() { c("#F87171") } else { p.muted };
+    let note = s
+        .stems
+        .error
+        .clone()
+        .unwrap_or_else(|| {
+            if ready {
+                format!("Entorno listo en {}", s.stems.base.display())
+            } else {
+                s.stems.note.clone()
+            }
+        });
+
+    let folder = el()
+        .key("stems-folder")
+        .role("button")
+        .label("Elegir carpeta de caché…")
+        .px(12.0)
+        .py(8.0)
+        .radius(9.0)
+        .fill(p.card)
+        .border(1.0, p.line)
+        .hover_fill(p.group)
+        .on_press_tx(|s: &mut State, tx: &mut Tx| {
+            let options = FileDialogOptions {
+                title: "Carpeta del entorno de separación".into(),
+                directory: Some(s.stems.base.clone()),
+                file_name: None,
+                filters: Vec::new(),
+            };
+            tx.open_folder(options, |s: &mut State, result, _tx| match result {
+                Ok(Some(path)) => {
+                    s.settings.stem_dir = Some(path.clone());
+                    s.settings.save();
+                    s.stems.set_base(path);
+                }
+                Ok(None) => {}
+                Err(e) => s.stems.error = Some(format!("Diálogo: {e}")),
+            });
+        })
+        .child(text("Elegir carpeta de caché…").font(type_::BODY).color(p.text));
+
+    let primary_button = if ready {
+        primary(p, "stems-install-close", "Cerrar").on_press(|s: &mut State| s.stems.close())
+    } else if busy {
+        primary(p, "stems-install-busy", "Instalando…").disabled(true)
+    } else {
+        primary(p, "stems-install", "Instalar entorno automáticamente")
+            .on_press(|s: &mut State| s.stems.install())
+    };
+    let secondary = if busy {
+        outlined(p, "stems-install-cancel", "Cancelar").on_press(|s: &mut State| s.stems.cancel())
+    } else {
+        outlined(p, "stems-install-later", "Ahora no").on_press(|s: &mut State| s.stems.close())
+    };
+
+    el()
+        .key("stems-install-overlay")
+        .role("dialog")
+        .label("Configurar motor de separación de stems")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(Color::BLACK.alpha(0.55))
+        .center()
+        .child(
+            col()
+                .w(720.0)
+                .padding(18.0)
+                .gap(12.0)
+                .radius(14.0)
+                .fill(p.card)
+                .border(1.0, p.line)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .items_center()
+                        .child(
+                            text("Configurar motor de separación de stems")
+                                .font(type_::TITLE)
+                                .color(p.text),
+                        )
+                        .child(badge("1 sola vez", p.muted))
+                        .child(el().grow(1.0))
+                        .child(badge(state_label, state_color)),
+                )
+                .child(
+                    col()
+                        .gap(2.0)
+                        .child(
+                            text("StemRuner instalará un Python 3.11 portable y un entorno aislado con python-audio-separator.")
+                                .font(type_::MONO_CAPTION)
+                                .color(p.muted),
+                        )
+                        .child(
+                            text("No modifica tu sistema ni requiere abrir una consola.")
+                                .font(type_::MONO_CAPTION)
+                                .color(p.muted),
+                        ),
+                )
+                .child(
+                    col()
+                        .w_full()
+                        .gap(7.0)
+                        .padding(12.0)
+                        .radius(10.0)
+                        .fill(p.group)
+                        .child(spec_row(p, "Hardware", format!("{} · {}", hw.ram_label(), hw.gpu_label()), p.text))
+                        .child(spec_row(p, "Aceleración", hw.accel_label(), p.text))
+                        .child(spec_row(p, "Espacio", space, if tight { amber } else { p.text }))
+                        .child(
+                            text("Aceleración automática solo con DirectML (experimental). ROCm exige un PyTorch ROCm instalado a mano.")
+                                .font(type_::MONO_CAPTION)
+                                .color(p.subtle),
+                        )
+                        .child(
+                            row()
+                                .w_full()
+                                .gap(10.0)
+                                .items_center()
+                                .child(text(note).font(type_::MONO_CAPTION).color(note_color).truncate())
+                                .child(el().grow(1.0))
+                                .child(
+                                    text(format!("{:.0}%", if ready { 100.0 } else { s.stems.pct }))
+                                        .font(type_::MONO_CAPTION)
+                                        .color(if ready { p.teal } else { p.text }),
+                                ),
+                        )
+                        .child(progress_bar(p, if ready { 1.0 } else { s.stems.pct / 100.0 }, 6.0)),
+                )
+                .child(steps)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(10.0)
+                        .items_center()
+                        .child(
+                            outlined(p, "stems-existing", "Usar entorno existente…").on_press_tx(
+                                |s: &mut State, tx: &mut Tx| {
+                                    let options = FileDialogOptions {
+                                        title: "Carpeta del venv con audio-separator".into(),
+                                        directory: Some(s.stems.base.clone()),
+                                        file_name: None,
+                                        filters: Vec::new(),
+                                    };
+                                    tx.open_folder(options, |s: &mut State, result, _tx| {
+                                        match result {
+                                            Ok(Some(path)) => {
+                                                if s.stems.adopt(path.clone()) {
+                                                    s.settings.stem_env = Some(path);
+                                                    s.settings.save();
+                                                    s.stems.open();
+                                                }
+                                            }
+                                            Ok(None) => {}
+                                            Err(e) => s.stems.error = Some(format!("Diálogo: {e}")),
+                                        }
+                                    });
+                                },
+                            ),
+                        )
+                        .child(
+                            text("¿Ya instalaste audio-separator con ROCm? Elige su venv.")
+                                .font(type_::MONO_CAPTION)
+                                .color(p.subtle)
+                                .grow(1.0)
+                                .truncate(),
+                        ),
+                )
+                .child(el().h(2.0))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(10.0)
+                        .items_center()
+                        .child(folder)
+                        .child(el().grow(1.0))
+                        .child(secondary)
+                        .child(primary_button),
+                ),
+        )
+}
+
+/// Catalog stem names come lowercase from the CLI; the design capitalizes them.
+fn cap_first(name: &str) -> String {
+    let mut c = name.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
+    }
+}
+
+fn model_load_color(p: &Pal, load: &str) -> Color {
+    match load {
+        "Óptimo" | "Ligero" => p.teal,
+        "Ajustado" => c("#F59E0B"),
+        _ => p.accent,
+    }
+}
+
+fn model_desc(model: &stems::Model) -> String {
+    let what = if model.filename.contains("htdemucs_6s") {
+        "Añade Guitar y Piano separados"
+    } else if model.filename.contains("htdemucs") {
+        "Vocals, Drums, Bass, Other"
+    } else if model.filename.contains("roformer") {
+        "BS-Roformer · Máxima fidelidad vocal"
+    } else if model.filename.contains("mdx23c") {
+        "MDX23C · Voz e instrumental de alta fidelidad"
+    } else {
+        "Vocals + Instrumental limpio y rápido"
+    };
+    what.to_string()
+}
+
+fn model_row(s: &State, p: &Pal, model: &stems::Model) -> El {
+    let on = s.stems.selected.as_deref() == Some(model.filename.as_str());
+    let (vram, ram, load) = stems::estimate(&model.filename);
+    let runtime = s.stems.runtime(model);
+    let accelerated = s.stems.accelerated(model);
+    let tint = if accelerated { model_load_color(p, load) } else { p.muted };
+    let cached = s.stems.cached(model);
+    let first = s.stems.models.first().is_some_and(|m| m.filename == model.filename);
+    let label = if first {
+        "Recomendado".to_string()
+    } else if load == "Ajustado" {
+        "Alta carga".to_string()
+    } else {
+        format!("{} stems", model.stems.len())
+    };
+    let mut badges = row().gap(6.0).items_center().child(badge(&label, if first { p.accent } else { p.muted }));
+    if s.stems.gpu().is_some() && !accelerated {
+        badges = badges.child(badge("Solo CPU", p.muted));
+    }
+    let radio = el()
+        .w(15.0)
+        .h(15.0)
+        .radius(7.5)
+        .border(1.5, if on { p.accent } else { p.subtle })
+        .center();
+    let radio = if on {
+        radio.child(el().w(7.0).h(7.0).radius(3.5).fill(p.accent))
+    } else {
+        radio
+    };
+    let filename = model.filename.clone();
+    el()
+        .key(format!("model-{}", model.filename))
+        .role("radio")
+        .label(model.filename.clone())
+        .w_full()
+        .gap(10.0)
+        .padding(10.0)
+        .radius(9.0)
+        .fill(if on { p.accent.alpha(0.10) } else { p.group })
+        .border(1.0, if on { p.accent.alpha(0.50) } else { p.line })
+        .hover_fill(p.card)
+        .on_press(move |s: &mut State| s.stems.selected = Some(filename.clone()))
+        .child(radio)
+        .child(
+            col()
+                .grow(1.0)
+                .min_h(0.0)
+                .gap(3.0)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .items_center()
+                        .child(
+                            text(model.filename.clone())
+                                .font(type_::MONO_CAPTION)
+                                .color(p.text)
+                                .truncate(),
+                        )
+                        .child(badges),
+                )
+                .child(text(model_desc(model)).font(type_::MONO_CAPTION).color(p.muted).truncate())
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .items_center()
+                        .child(dot(tint))
+                        .child(
+                            text(if accelerated {
+                                format!("{load} · GPU · {vram:.1} GB VRAM")
+                            } else {
+                                format!("{load} · {runtime}")
+                            })
+                            .font(type_::MONO_CAPTION)
+                            .color(tint),
+                        )
+                        .child(el().grow(1.0))
+                        .child(
+                            text(format!("{ram:.1} GB RAM"))
+                                .font(type_::MONO_CAPTION)
+                                .color(p.muted),
+                        )
+                        .child(badge(
+                            if cached { "Descargado" } else { "Sin descargar" },
+                            if cached { p.teal } else { p.muted },
+                        )),
+                ),
+        )
+}
+
+fn stem_state_label(state: StemState) -> &'static str {
+    match state {
+        StemState::Queued => "En cola",
+        StemState::Working => "Procesando…",
+        StemState::Done => "Listo",
+    }
+}
+
+fn separate_panel(s: &State, p: &Pal) -> El {
+    let song = s.song().map(library::Song::name).unwrap_or_default();
+    let badge_label = s.clip.as_ref().map_or_else(
+        || "FLAC".to_string(),
+        |clip| format!("{:.1} kHz · FLAC", clip.sample_rate as f32 / 1000.0),
+    );
+    let models: Vec<El> = s
+        .stems
+        .visible_models()
+        .iter()
+        .map(|m| model_row(s, p, m))
+        .collect();
+    let (have, total) = s.stems.cached_count();
+    let filters: Vec<El> = StemFilter::ALL
+        .iter()
+        .map(|f| {
+            let f = *f;
+            let on = s.stems.filter == f;
+            let mut b = tag_chip(p, format!("stem-filter-{}", f.label()), f.label(), on);
+            b = b.on_press(move |s: &mut State| s.stems.filter = f);
+            b
+        })
+        .collect();
+    let separator = s
+        .stems
+        .model()
+        .map(|m| m.filename.clone())
+        .unwrap_or_else(|| "—".into());
+    let stems_list: Vec<(String, StemState)> = if s.stems.sep_stems.is_empty() {
+        s.stems
+            .model()
+            .map(|m| m.stems.iter().map(|n| (n.clone(), StemState::Queued)).collect())
+            .unwrap_or_default()
+    } else {
+        s.stems.sep_stems.clone()
+    };
+    let stem_rows: Vec<El> = stems_list
+        .iter()
+        .map(|(name, state)| {
+            let color = match state {
+                StemState::Done => p.teal,
+                StemState::Working => p.accent,
+                StemState::Queued => p.muted,
+            };
+            row()
+                .w_full()
+                .items_center()
+                .gap(8.0)
+                .child(dot(color))
+                .child(text(cap_first(name)).font(type_::BODY).color(p.text))
+                .child(el().grow(1.0))
+                .child(text(stem_state_label(*state)).font(type_::MONO_CAPTION).color(color))
+        })
+        .collect();
+    let progress = if s.stems.separating {
+        s.stems.sep_pct
+    } else if !s.stems.outputs.is_empty() {
+        100.0
+    } else {
+        0.0
+    };
+    let progress_note = if s.stems.sep_note.is_empty() {
+        "Listo para empezar.".to_string()
+    } else {
+        s.stems.sep_note.clone()
+    };
+    let err_note = s.stems.error.clone().unwrap_or_default();
+    let hint = if s.stems.separating {
+        "Puedes cerrar y seguir practicando.".to_string()
+    } else if !s.stems.outputs.is_empty() {
+        format!("Modelo: {separator} · {} pistas escritas", s.stems.outputs.len())
+    } else {
+        format!("Modelo: {separator} · Puedes cerrar y seguir practicando")
+    };
+
+    let cancel = outlined(p, "stems-separate-cancel", "Cancelar").on_press(|s: &mut State| {
+        if s.stems.separating {
+            s.stems.cancel();
+        } else {
+            s.stems.close();
+        }
+    });
+    let open = if s.stems.outputs.is_empty() {
+        outlined(p, "stems-open", "Abrir en reproductor").disabled(true)
+    } else {
+        outlined(p, "stems-open", "Abrir en reproductor").on_press(|s: &mut State| {
+            let pick = s
+                .stems
+                .outputs
+                .iter()
+                .find(|path| path.to_string_lossy().to_lowercase().contains("vocal"))
+                .cloned()
+                .or_else(|| s.stems.outputs.first().cloned());
+            if let Some(path) = pick {
+                s.stems.close();
+                s.add_paths(vec![path]);
+            }
+        })
+    };
+    let can_start = !s.stems.separating && s.song().is_some() && s.stems.model().is_some();
+    let start_label = if s.stems.separating {
+        "Separando…"
+    } else if s.stems.outputs.is_empty() {
+        "Iniciar separación"
+    } else {
+        "Separar otra vez"
+    };
+    let start = if can_start {
+        primary(p, "stems-separate-start", start_label).on_press(|s: &mut State| {
+            if let Some(path) = s.song().map(|song| song.path.clone()) {
+                s.stems.separate(&path);
+            }
+        })
+    } else {
+        primary(p, "stems-separate-start", start_label).disabled(true)
+    };
+
+    let env_line = if s.stems.env.is_some() {
+        format!(
+            "audio-separator · {} / {} ({})",
+            s.stems.hw.ram_label(),
+            s.stems.hw.gpu_label(),
+            s.stems.device_label()
+        )
+    } else {
+        "Entorno aún no instalado".to_string()
+    };
+
+    el()
+        .key("stems-separate-overlay")
+        .role("dialog")
+        .label("Separar stems")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(Color::BLACK.alpha(0.55))
+        .center()
+        .child(
+            col()
+                .w(860.0)
+                .padding(18.0)
+                .gap(12.0)
+                .radius(14.0)
+                .fill(p.card)
+                .border(1.0, p.line)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .items_center()
+                        .child(
+                            text(format!("Separar Stems · {song}"))
+                                .font(type_::TITLE)
+                                .color(p.text),
+                        )
+                        .child(badge(&badge_label, p.muted))
+                        .child(el().grow(1.0))
+                        .child(dot(p.teal))
+                        .child(text("Entorno listo").font(type_::MONO_CAPTION).color(p.teal)),
+                )
+                .child(text(env_line).font(type_::MONO_CAPTION).color(p.muted))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(16.0)
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .min_h(0.0)
+                                .gap(8.0)
+                                .child(
+                                    row()
+                                        .w_full()
+                                        .gap(8.0)
+                                        .items_center()
+                                        .child(
+                                            text("MODELOS DISPONIBLES")
+                                                .font(type_::SECTION)
+                                                .color(p.muted),
+                                        )
+                                        .child(el().grow(1.0))
+                                        .child(
+                                            text(format!("{have} de {total} descargados"))
+                                                .font(type_::MONO_CAPTION)
+                                                .color(p.muted),
+                                        )
+                                        .child(flat(p, "stems-models", "Usar modelos descargados…").on_press_tx(
+                                            |s: &mut State, tx: &mut Tx| {
+                                                let options = FileDialogOptions {
+                                                    title: "Elige un modelo ya descargado".into(),
+                                                    directory: Some(s.stems.models_dir.clone()),
+                                                    file_name: None,
+                                                    filters: vec![(
+                                                        "Modelos".into(),
+                                                        ["ckpt", "onnx", "pth", "yaml", "th"]
+                                                            .map(String::from)
+                                                            .to_vec(),
+                                                    )],
+                                                };
+                                                tx.open_file(options, |s: &mut State, result, _tx| {
+                                                    match result {
+                                                        Ok(Some(file)) => {
+                                                            if let Some(dir) = file.parent() {
+                                                                s.settings.stem_models = Some(dir.to_path_buf());
+                                                                s.settings.save();
+                                                                s.stems.set_models_dir(dir.to_path_buf());
+                                                            }
+                                                        }
+                                                        Ok(None) => {}
+                                                        Err(e) => s.stems.error = Some(format!("Diálogo: {e}")),
+                                                    }
+                                                });
+                                            },
+                                        ))
+                                        .child(
+                                            text("-l --list_format json")
+                                                .font(type_::MONO_CAPTION)
+                                                .color(p.subtle),
+                                        ),
+                                )
+                                .child(row().gap(6.0).items_center().children(filters))
+                                .child(
+                                    col()
+                                        .w_full()
+                                        .min_h(0.0)
+                                        .max_h(330.0)
+                                        .gap(6.0)
+                                        .scroll(ScrollSpec::default())
+                                        .children(models),
+                                ),
+                        )
+                        .child(
+                            col()
+                                .w(270.0)
+                                .min_h(0.0)
+                                .gap(9.0)
+                                .padding(12.0)
+                                .radius(10.0)
+                                .fill(p.group)
+                                .border(1.0, p.line)
+                                .child(
+                                    row()
+                                        .w_full()
+                                        .items_center()
+                                        .child(text("Progreso").font(type_::LABEL).color(p.muted))
+                                        .child(el().grow(1.0))
+                                        .child(
+                                            text(format!("{progress:.0}%"))
+                                                .font(type_::MONO_CAPTION)
+                                                .color(p.text),
+                                        ),
+                                )
+                                .child(progress_bar(p, progress / 100.0, 6.0))
+                                .child(
+                                    text(progress_note)
+                                        .font(type_::MONO_CAPTION)
+                                        .color(p.muted),
+                                )
+                                .children(if err_note.is_empty() {
+                                    Vec::new()
+                                } else {
+                                    vec![text(err_note).font(type_::MONO_CAPTION).color(c("#F87171"))]
+                                })
+                                .child(el().w_full().h(1.0).fill(p.line))
+                                .child(
+                                    row()
+                                        .w_full()
+                                        .items_center()
+                                        .child(
+                                            text("PISTAS RESULTANTES")
+                                                .font(type_::SECTION)
+                                                .color(p.muted),
+                                        )
+                                        .child(el().grow(1.0))
+                                        .child(
+                                            text(format!("{} stems · FLAC", stems_list.len()))
+                                                .font(type_::MONO_CAPTION)
+                                                .color(p.muted),
+                                        ),
+                                )
+                                .children(stem_rows),
+                        ),
+                )
+                .child(el().h(2.0))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(10.0)
+                        .items_center()
+                        .child(
+                            text(hint)
+                                .font(type_::MONO_CAPTION)
+                                .color(p.muted)
+                                .truncate(),
+                        )
+                        .child(el().grow(1.0))
+                        .child(cancel)
+                        .child(open)
+                        .child(start),
                 ),
         )
 }

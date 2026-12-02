@@ -6,9 +6,12 @@ mod audio;
 mod library;
 mod metronome;
 mod settings;
+mod stems;
+mod tempo;
 mod view;
 
 use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use rune::{AppSpec, FileDialogOptions, Key, KeyEvent, TextEdit, Tx};
@@ -67,6 +70,13 @@ pub struct State {
     pub beat: u32,
     /// Seconds of silence before the A-B loop starts again.
     pub gap: f32,
+    /// The separation environment and a running separation, if any.
+    pub stems: stems::Stems,
+    /// Tempo found in the selected song, and whether the user set the BPM by hand.
+    pub detected_bpm: Option<f32>,
+    pub user_bpm: bool,
+    /// The background tempo detector's answer, drained in `poll`.
+    pub tempo_rx: Option<Receiver<f32>>,
 }
 
 
@@ -104,6 +114,11 @@ impl Filter {
 
 impl Default for State {
     fn default() -> Self {
+        let settings = settings::Settings::load();
+        let mut stems = stems::Stems::default();
+        if let Some(dir) = &settings.stem_dir {
+            stems.set_base(dir.clone());
+        }
         let mut s = Self {
             lib: Library::load(),
             clip: None,
@@ -132,7 +147,7 @@ impl Default for State {
             view0: 0.0,
             wave_w: 0.0,
             nav_off: None,
-            settings: settings::Settings::load(),
+            settings,
             capturing: None,
             show_settings: false,
             metro: None,
@@ -140,6 +155,10 @@ impl Default for State {
             bpm: 120.0,
             beat: 4,
             gap: 0.0,
+            stems,
+            detected_bpm: None,
+            user_bpm: false,
+            tempo_rx: None,
         };
         s.gap = s.settings.gap;
         s
@@ -206,9 +225,13 @@ impl State {
         self.zoom = 1.0;
         self.view0 = 0.0;
         let path = self.lib.songs[i].path.clone();
+        self.detected_bpm = None;
+        self.user_bpm = false;
+        self.tempo_rx = None;
         match audio::load(&path) {
             Ok(clip) => {
                 self.lib.songs[i].secs = Some(clip.secs());
+                self.detect_tempo(&path, &clip);
                 self.clip = Some(clip);
                 self.lib.save();
                 self.status.clear();
@@ -218,6 +241,25 @@ impl State {
                 self.status = format!("No se pudo cargar {}: {e}", path.display());
             }
         }
+    }
+
+    /// Looks for the tempo off the UI thread: the drums stem of the last
+    /// separation when it left one, otherwise the song itself.
+    fn detect_tempo(&mut self, path: &std::path::Path, clip: &audio::Clip) {
+        let drums = self.stems.drums_stem(path);
+        let samples = clip.samples.clone();
+        let rate = clip.sample_rate;
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.tempo_rx = Some(rx);
+        std::thread::spawn(move || {
+            let found = drums
+                .and_then(|p| audio::load(&p).ok())
+                .and_then(|c| tempo::bpm(&c.samples, c.sample_rate))
+                .or_else(|| tempo::bpm(&samples, rate));
+            if let Some(bpm) = found {
+                let _ = tx.send(bpm);
+            }
+        });
     }
 
     pub fn add_paths(&mut self, paths: Vec<PathBuf>) {
@@ -244,7 +286,8 @@ impl State {
     fn sync_metro(&mut self) {
         if let Some(m) = &self.metro {
             m.align(self.playhead);
-            m.bpm(self.bpm);
+            // the click follows the song's beat at the practice speed, not wall time
+            m.bpm(self.click_bpm());
             m.beats(self.beat);
             m.play(self.metro_on && self.playing);
         }
@@ -269,8 +312,24 @@ impl State {
     }
 
     pub fn set_bpm(&mut self, bpm: f32) {
+        self.user_bpm = true;
         self.bpm = bpm.clamp(40.0, 240.0).round();
         self.sync_metro();
+    }
+
+    /// Adopts the detected tempo without counting as a manual change, so the
+    /// detector still refines it after a separation.
+    pub fn apply_detected_bpm(&mut self) {
+        if let Some(bpm) = self.detected_bpm {
+            self.user_bpm = false;
+            self.bpm = bpm.clamp(40.0, 240.0).round();
+            self.sync_metro();
+        }
+    }
+
+    /// The click's BPM in wall time: at 0.5× a 120 BPM song clicks every 1 s.
+    pub fn click_bpm(&self) -> f32 {
+        self.bpm * self.speed
     }
 
     /// Cycles 2, 3, 4, 6 beats per bar.
@@ -416,6 +475,7 @@ impl State {
         if let Some(e) = &self.engine {
             e.speed(self.speed);
         }
+        self.sync_metro();
     }
 
     /// Sets one end of the A-B loop at the playhead, exactly where the cursor is.
@@ -685,7 +745,22 @@ pub fn open_dialog(s: &mut State, tx: &mut Tx) {
 }
 
 fn poll(s: &mut State, _dt: f64, tx: &mut Tx) -> bool {
-    let Some(e) = &s.engine else { return false };
+    let mut dirty = s.stems.poll(tx);
+    if let Some(rx) = &s.tempo_rx {
+        if let Ok(bpm) = rx.try_recv() {
+            s.tempo_rx = None;
+            s.detected_bpm = Some(bpm);
+            if !s.user_bpm {
+                s.bpm = bpm.clamp(40.0, 240.0).round();
+                s.sync_metro();
+            }
+            dirty = true;
+        }
+    }
+    if s.tempo_rx.is_some() {
+        tx.wake_after(Duration::from_millis(150));
+    }
+    let Some(e) = &s.engine else { return dirty };
     let pos = e.pos_secs();
     let ended = e.ended();
     let engine_playing = e.playing();
@@ -710,7 +785,7 @@ fn poll(s: &mut State, _dt: f64, tx: &mut Tx) -> bool {
         s.view0 = (pos - span * 0.1).max(0.0);
         return true;
     }
-    changed
+    changed || dirty
 }
 
 fn on_key(s: &mut State, event: &KeyEvent, _tx: &mut Tx) -> bool {
@@ -729,6 +804,12 @@ fn handle_key(s: &mut State, key: &Key, mods: &rune::Mods) -> bool {
             if let Some(_other) = taken {
                 s.status = format!("{name} también era el atajo de otra acción; ahora es el de {action}.");
             }
+        }
+        return true;
+    }
+    if s.stems.show_install || s.stems.show_separate {
+        if *key == Key::Escape {
+            s.stems.close();
         }
         return true;
     }
@@ -800,6 +881,12 @@ fn handle_key(s: &mut State, key: &Key, mods: &rune::Mods) -> bool {
 /// Startup state; STEMRUNER_OPEN=<file> opens a song without the file dialog.
 fn init() -> State {
     let mut s = State::default();
+    if let Some(dir) = &s.settings.stem_models {
+        s.stems.set_models_dir(dir.clone());
+    }
+    if let Some(env) = &s.settings.stem_env {
+        s.stems.adopt(env.clone());
+    }
     if let Some(path) = std::env::var_os("STEMRUNER_OPEN") {
         s.add_paths(vec![PathBuf::from(path)]);
     }
@@ -1316,6 +1403,24 @@ mod tests {
     }
 
     #[test]
+    fn the_detected_tempo_shows_an_auto_chip_and_does_not_lock_the_bpm() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        assert!(rt.find("bpm-auto").is_none(), "no chip without a tempo");
+        rt.state.detected_bpm = Some(128.4);
+        rt.frame(0.016);
+        assert!(rt.find("bpm-auto").is_some(), "the chip offers the detected tempo");
+        click(&mut rt, "bpm-auto");
+        assert_eq!(rt.state.bpm, 128.0);
+        assert!(!rt.state.user_bpm, "the chip is not a manual change");
+        click(&mut rt, "bpm-up");
+        assert!(rt.state.user_bpm, "−/+ stop the detector from overriding the user");
+        let bpm = rt.state.bpm;
+        rt.state.set_speed(0.5);
+        assert_eq!(rt.state.click_bpm(), bpm * 0.5, "the click follows the practice speed");
+    }
+
+    #[test]
     fn over_a_selection_edge_the_cursor_says_resize() {
         let mut rt = demo_rt();
         rt.frame(0.0);
@@ -1347,4 +1452,48 @@ mod tests {
         assert_eq!(rt.state.a, Some(6.0), "A untouched");
         assert!(rt.state.b.unwrap() > 11.6, "B moved: {:?}", rt.state.b);
     }
+
+    fn temp_base(name: &str) -> PathBuf {
+        let base = std::env::temp_dir().join(format!("stemruner-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        base
+    }
+
+    #[test]
+    fn the_stems_chip_opens_the_installer_and_escape_closes_it() {
+        let mut rt = demo_rt();
+        let base = temp_base("install");
+        rt.state.stems.set_base(base.clone());
+        rt.frame(0.0);
+        click(&mut rt, "stems");
+        assert!(rt.state.stems.show_install, "no environment yet: install first");
+        assert!(rt.find("stems-install").is_some());
+        assert!(rt.find("stems-folder").is_some());
+        assert!(rt.find("stems-existing").is_some());
+        handle_key(&mut rt.state, &Key::Escape, &rune::Mods::default());
+        rt.frame(0.016);
+        assert!(!rt.state.stems.show_install);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn the_separation_panel_lists_the_design_models_and_filters_two_stems() {
+        let mut rt = demo_rt();
+        let base = temp_base("separate");
+        rt.state.stems.set_base(base.clone());
+        rt.frame(0.0);
+        rt.state.stems.env = Some(stems::EnvInfo { variant: "cpu".into(), created: 0 });
+        rt.state.stems.show_separate = true;
+        rt.frame(0.0);
+        assert!(rt.find("model-htdemucs_ft.yaml").is_some());
+        assert!(rt.find("stems-separate-start").is_some());
+        click(&mut rt, "stem-filter-2 Stems");
+        assert_eq!(rt.state.stems.visible_models().len(), 4);
+        assert!(rt.find("model-htdemucs_ft.yaml").is_none(), "filtered out");
+        let _ = std::fs::remove_dir_all(base);
+    }
 }
+
+
+
+
