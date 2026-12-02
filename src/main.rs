@@ -65,6 +65,8 @@ pub struct State {
     /// Beats per minute of the click, and beats in a bar.
     pub bpm: f32,
     pub beat: u32,
+    /// Seconds of silence before the A-B loop starts again.
+    pub gap: f32,
 }
 
 
@@ -102,7 +104,7 @@ impl Filter {
 
 impl Default for State {
     fn default() -> Self {
-        Self {
+        let mut s = Self {
             lib: Library::load(),
             clip: None,
             index: None,
@@ -137,7 +139,10 @@ impl Default for State {
             metro_on: false,
             bpm: 120.0,
             beat: 4,
-        }
+            gap: 0.0,
+        };
+        s.gap = s.settings.gap;
+        s
     }
 }
 
@@ -253,6 +258,16 @@ impl State {
         self.sync_metro();
     }
 
+    /// Seconds of silence between loop passes, kept in the settings file.
+    pub fn set_gap(&mut self, secs: f32) {
+        self.gap = ((secs.clamp(0.0, 10.0) * 2.0).round() / 2.0).max(0.0);
+        self.settings.gap = self.gap;
+        self.settings.save();
+        if let Some(e) = &self.engine {
+            e.gap(self.gap);
+        }
+    }
+
     pub fn set_bpm(&mut self, bpm: f32) {
         self.bpm = bpm.clamp(40.0, 240.0).round();
         self.sync_metro();
@@ -342,6 +357,7 @@ impl State {
         if let Some(e) = &self.engine {
             e.speed(self.speed);
             e.region(self.region());
+            e.gap(self.gap);
         }
     }
 
@@ -671,16 +687,26 @@ pub fn open_dialog(s: &mut State, tx: &mut Tx) {
 fn poll(s: &mut State, _dt: f64, tx: &mut Tx) -> bool {
     let Some(e) = &s.engine else { return false };
     let pos = e.pos_secs();
-    let playing = e.playing();
-    if playing {
+    let ended = e.ended();
+    let engine_playing = e.playing();
+    // the song stops by itself at the end; every other stop comes from the buttons
+    if ended && s.playing {
+        s.playing = false;
+        e.play(false);
+        s.sync_metro();
+    }
+    // keep the frames coming from the intent, not from what the audio thread has caught up
+    // with yet, or a click that starts playback leaves the UI frozen at "Reproducir"
+    if s.playing {
         tx.wake_after(Duration::from_millis(33));
     }
-    let changed = (pos - s.playhead).abs() > 5e-4 || playing != s.playing;
+    let changed = (pos - s.playhead).abs() > 5e-4 || engine_playing != s.playing;
     s.playhead = pos;
-    s.playing = playing;
     // a zoomed waveform scrolls with the playhead instead of losing it
     let (start, span) = s.view_range();
-    if playing && (pos < start || pos > start + span) {
+    // while a selection is being drawn the view stays put, or the drag would slide under it
+    let drawing = s.drag_from.is_some() || s.drag_edge.is_some();
+    if s.playing && !drawing && (pos < start || pos > start + span) {
         s.view0 = (pos - span * 0.1).max(0.0);
         return true;
     }
@@ -996,7 +1022,7 @@ mod tests {
     }
 
     #[test]
-    fn the_waveform_ignores_a_drag_while_the_song_plays() {
+    fn the_waveform_selects_while_the_song_plays() {
         let mut rt = demo_rt();
         rt.frame(0.0);
         click(&mut rt, "play");
@@ -1006,9 +1032,12 @@ mod tests {
         rt.pointer_move(x + 120.0, y);
         rt.pointer_up(x + 120.0, y);
         rt.frame(0.016);
-        assert_eq!((rt.state.a, rt.state.b), (Some(6.0), Some(11.5)), "A-B stay put while playing");
-        assert!((rt.state.playhead - 6.0).abs() > 0.2, "letting go seeks: {}", rt.state.playhead);
+        let (a, b) = (rt.state.a.unwrap(), rt.state.b.unwrap());
+        assert!(b - a > 5.0, "the drag marks the selection: {a}-{b}");
+        assert!(rt.state.looping, "the new selection loops");
+        assert!(rt.state.playing, "playback carries on");
     }
+
 
     #[test]
     fn cutting_at_the_cursor_splits_the_fragment_in_two() {

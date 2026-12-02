@@ -171,6 +171,7 @@ enum Cmd {
     Seek(f64),
     Speed(f32),
     Region(Option<(f64, f64)>),
+    Gap(f32),
 }
 
 struct Voice {
@@ -183,6 +184,10 @@ struct Voice {
     playing: bool,
     ended: bool,
     region: Option<(usize, usize)>,
+    /// Silence in seconds between the end of the loop and its restart.
+    gap: f32,
+    /// Seconds of that silence still to play.
+    wait: f32,
     stretch: Stretch,
     input: Vec<f32>,
 }
@@ -206,6 +211,10 @@ impl Voice {
                 self.ended = false;
             }
             Cmd::Speed(speed) => self.rate = speed.clamp(0.25, 2.0),
+            Cmd::Gap(secs) => {
+                self.gap = secs.clamp(0.0, 30.0);
+                self.wait = 0.0;
+            }
             Cmd::Region(region) => {
                 self.region = region.and_then(|(a, b)| {
                     let a = (a.max(0.0) * self.sample_rate as f64) as usize;
@@ -221,6 +230,16 @@ impl Voice {
             out.fill(0.0);
             return;
         }
+        if self.wait > 0.0 {
+            // the loop rests: silence until the gap is over, then A again
+            self.wait -= out.len() as f32 / 2.0 / self.sample_rate as f32;
+            out.fill(0.0);
+            if self.wait <= 0.0 {
+                self.wait = 0.0;
+                self.pos = self.region.map_or(0, |r| r.0);
+            }
+            return;
+        }
         let frames_out = out.len() / 2;
         let in_frames = ((frames_out as f32 * self.rate).round() as usize).max(2);
         self.input.clear();
@@ -231,6 +250,11 @@ impl Voice {
             if let Some((a, b)) = self.region
                 && (self.pos < a || self.pos >= b)
             {
+                // the gap is the rest at the end of the loop, not a wait before the first pass
+                if self.gap > 0.0 && self.pos >= b {
+                    self.wait = self.gap;
+                    break;
+                }
                 self.pos = a;
             }
             let limit = self.region.map_or(self.frames, |r| r.1);
@@ -298,6 +322,8 @@ impl Engine {
             playing: false,
             ended: false,
             region: None,
+            gap: 0.0,
+            wait: 0.0,
             stretch: Stretch::preset_default(2, sample_rate),
             input: Vec::new(),
         };
@@ -326,6 +352,12 @@ impl Engine {
     }
 
     pub fn play(&self, on: bool) {
+        // Report the intent before the audio thread drains it: the first frame after the
+        // click used to still read "paused", so the UI stopped polling and froze.
+        self.shared.playing.store(on, Ordering::Relaxed);
+        if on {
+            self.shared.ended.store(false, Ordering::Relaxed);
+        }
         let _ = self.tx.send(Cmd::Play(on));
     }
 
@@ -335,6 +367,11 @@ impl Engine {
 
     pub fn speed(&self, speed: f32) {
         let _ = self.tx.send(Cmd::Speed(speed));
+    }
+
+    /// Seconds of silence before the loop starts again.
+    pub fn gap(&self, secs: f32) {
+        let _ = self.tx.send(Cmd::Gap(secs));
     }
 
     pub fn region(&self, region: Option<(f64, f64)>) {
@@ -390,6 +427,8 @@ mod tests {
             playing: false,
             ended: false,
             region: None,
+            gap: 0.0,
+            wait: 0.0,
             stretch: Stretch::preset_default(2, clip.sample_rate),
             input: Vec::new(),
         };
@@ -413,6 +452,8 @@ mod tests {
             playing: false,
             ended: false,
             region: None,
+            gap: 0.0,
+            wait: 0.0,
             stretch: Stretch::preset_default(2, clip.sample_rate),
             input: Vec::new(),
         };
@@ -438,6 +479,64 @@ mod tests {
     }
 
     #[test]
+    fn the_loop_rests_for_the_gap_before_starting_again() {
+        let clip = Clip::synthetic(2.0);
+        let mut voice = Voice {
+            samples: clip.samples.clone(),
+            frames: clip.frames(),
+            sample_rate: clip.sample_rate,
+            pos: 0,
+            rate: 1.0,
+            playing: false,
+            ended: false,
+            region: None,
+            gap: 0.0,
+            wait: 0.0,
+            stretch: Stretch::preset_default(2, clip.sample_rate),
+            input: Vec::new(),
+        };
+        voice.apply(Cmd::Gap(0.5));
+        voice.apply(Cmd::Region(Some((0.5, 1.0))));
+        voice.apply(Cmd::Play(true));
+
+        let mut out = vec![0.0f32; 1024 * 2];
+        let block: f64 = 1024.0 / 44_100.0;
+        let (mut run, mut silent, mut loud_after) = (0usize, 0usize, false);
+        for _ in 0..((0.5 / block) as usize + 60) {
+            voice.render(&mut out);
+            let energy: f32 = out.iter().map(|v| v * v).sum();
+            if energy < 1e-6 {
+                run += 1;
+                silent = silent.max(run);
+            } else {
+                if run > 0 {
+                    loud_after = true;
+                }
+                run = 0;
+            }
+        }
+        let expected = (0.5 / block).round() as i64;
+        assert!(
+            (silent as i64 - expected).abs() <= 2,
+            "half a second of silence: {silent} blocks, expected {expected}"
+        );
+        assert!(loud_after, "the loop starts again after the gap");
+        assert!(voice.playing && !voice.ended);
+    }
+
+    #[test]
+    fn the_engine_reports_playing_the_moment_it_is_asked() {
+        let clip = Clip::synthetic(0.2);
+        let Ok(engine) = Engine::open(clip.samples.clone(), clip.sample_rate, 1.0, None) else {
+            return; // no output device in this session
+        };
+        engine.play(true);
+        assert!(engine.playing(), "an asked-for playback shows in the UI at once");
+        engine.play(false);
+        assert!(!engine.playing());
+    }
+
+    #[test]
     fn speed_keeps_the_pitch() {
         use std::f32::consts::TAU;
         let rate = 44_100u32;
@@ -458,6 +557,8 @@ mod tests {
                 playing: false,
                 ended: false,
                 region: None,
+                gap: 0.0,
+                wait: 0.0,
                 stretch: Stretch::preset_default(2, rate),
                 input: Vec::new(),
             };

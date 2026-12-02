@@ -28,8 +28,8 @@ aún no está.
 - **Rueda** desplaza la canción, **Ctrl+rueda** acerca o aleja la onda en el puntero (también
   `Ctrl+ +` y `Ctrl+ −`), **Mayús+rueda** o la rueda lateral desplazan de lado y **arrastrar
   con el botón central** mueve la canción bajo la vista, como un mapa. Un clic en un fragmento
-  de la onda acerca a su tramo. Mientras suena, arrastrar sobre la onda no toca A-B: solo mueve
-  el cursor (al soltar, salta ahí).
+  de la onda acerca a su tramo. Puedes marcar A-B también **mientras suena**: al soltar, el
+  bucle pasa al tramo nuevo y la reproducción sigue sin cortarse.
 - **Transporte**: `⏮` vuelve al inicio del tramo, `-5s` / `+5s` saltan cinco segundos y el
   botón azul reproduce o pausa (al lado lleva el atajo real). **Bucle A-B** repite el tramo.
   `Espacio` reproduce o pausa, `←`/`→` mueven 2 s, `Esc` borra A-B.
@@ -47,6 +47,8 @@ aún no está.
   selección pasa a ir del principio del primero al final del último y se reproduce en bucle.
 - Los chips de la cabecera de **Fragmentos** filtran por etiqueta (**Todas** quita el filtro).
 - **Metrónomo**: clic que suena mientras reproduces, alineado al siguiente pulso de la canción.
+- **Pausa del bucle**: `− N s +` en la fila del metrónomo deja ese silencio entre pasada y
+  pasada del bucle A-B (0 s de fábrica). Se guarda con los atajos.
   `−`/`+` cambian el tempo (40–240 BPM, un clic en el número vuelve a 120), el compás cicla
   2, 3, 4 y 6 pulsos, y el primer pulso de cada compás suena más agudo.
 - **Atajos…** (abajo a la izquierda, o `Ctrl+K`) reasigna las teclas y las guarda.

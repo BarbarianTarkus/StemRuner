@@ -19,6 +19,9 @@ pub struct Settings {
     /// Only the bindings the user changed, as (action, key).
     #[serde(default)]
     keys: Vec<(String, String)>,
+    /// Seconds of silence before the A-B loop starts again.
+    #[serde(default)]
+    pub gap: f32,
     /// Where to save; `None` keeps the settings in memory only (headless tests).
     #[serde(skip)]
     path: Option<PathBuf>,

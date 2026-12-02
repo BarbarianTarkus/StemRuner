@@ -588,11 +588,8 @@ fn waveform(s: &State, p: &Pal, dark: bool) -> El {
             let at = |x: f32| start + (x.clamp(0.0, width) as f64 / width as f64) * span;
             let tol = span * 8.0 / width as f64;
             match d.phase {
-                // while it plays the marks stay put: dragging only moves the playhead
+                // the selection can be drawn while the song plays; letting go keeps playing
                 Phase::Down => {
-                    if s.playing {
-                        return;
-                    }
                     let p = at(d.x);
                     // near an edge of the selection: move that edge, do not start a new one
                     let edge = match (s.a, s.b) {
@@ -612,9 +609,6 @@ fn waveform(s: &State, p: &Pal, dark: bool) -> El {
                     }
                 }
                 Phase::Move => {
-                    if s.playing {
-                        return;
-                    }
                     let p = at(d.x);
                     match s.drag_edge {
                         Some(true) => {
@@ -635,22 +629,19 @@ fn waveform(s: &State, p: &Pal, dark: bool) -> El {
                     }
                 }
                 Phase::Up => {
-                    if s.playing {
-                        s.drag_from = None;
-                        s.drag_edge = None;
-                        s.seek(at(d.x));
-                        return;
-                    }
-                    if s.drag_edge.take().is_some() {
+                    let grabbed = s.drag_edge.take().is_some();
+                    s.drag_from = None;
+                    if grabbed {
                         s.sync_engine();
                         return;
                     }
                     let (Some(a), Some(b)) = (s.a, s.b) else { return };
-                    s.drag_from = None;
                     if b - a < 0.15 {
                         s.a = None;
                         s.b = None;
-                        s.seek(a);
+                        if !s.playing {
+                            s.seek(a);
+                        }
                     }
                     s.sync_engine();
                 }
@@ -1008,7 +999,7 @@ fn transport(s: &State, p: &Pal) -> El {
         .gap(8.0)
         .items_center()
         .justify_center();
-    if s.wave_w >= 520.0 {
+    if s.wave_w >= 700.0 {
         bar = bar.child(keycap(p, &s.settings.binding("play")));
     }
     for part in center {
@@ -1139,8 +1130,17 @@ fn practice(s: &State, p: &Pal) -> El {
                     ],
                 ))
                 .child(beats)
+                .child(group(
+                    p,
+                    vec![
+                        flat(p, "gap-down", "−").on_press(|s: &mut State| s.set_gap(s.gap - 0.5)),
+                        flat(p, "gap", &format!("{} s", s.gap))
+                            .on_press(|s: &mut State| s.set_gap(0.0)),
+                        flat(p, "gap-up", "+").on_press(|s: &mut State| s.set_gap(s.gap + 0.5)),
+                    ],
+                ))
                 .child(el().grow(1.0))
-                .child(if s.wave_w >= 640.0 {
+                .child(if s.wave_w >= 780.0 {
                     text("Arrastra sobre la onda o usa A / B para marcar el bucle")
                         .font(type_::MONO_CAPTION)
                         .color(p.subtle)
