@@ -1,1 +1,7 @@
 /target
+/dist
+/release
+*.pfx
+
+# Development certificate
+devcert.pfx

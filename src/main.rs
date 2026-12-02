@@ -1,4 +1,6 @@
 #![forbid(unsafe_code)]
+// No console window next to the app in a release build (Windows).
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio;
 mod library;
@@ -36,6 +38,8 @@ pub struct State {
     pub status: String,
     /// A file drag from another app is over the window.
     pub drop_hot: bool,
+    /// The middle button is dragging the waveform sideways.
+    pub panning: bool,
     /// The sidebar's search box and filter chips.
     pub query: TextEdit,
     pub filter: Filter,
@@ -100,6 +104,7 @@ impl Default for State {
             engine_song: None,
             speed: 1.0,
             drop_hot: false,
+            panning: false,
             query: TextEdit::new(""),
             filter: Filter::default(),
             a: None,
@@ -385,23 +390,27 @@ impl State {
         }
     }
 
-    /// Sets one end of the A-B loop at the playhead, dropping the other one when they cross.
+    /// Sets one end of the A-B loop at the playhead, exactly where the cursor is.
     pub fn mark_a(&mut self) {
-        let t = self.playhead;
-        self.a = Some(t);
-        if self.b.is_some_and(|b| b <= t + 0.02) {
-            self.b = None;
-        }
+        self.a = Some(self.playhead);
+        self.order_marks();
         self.sync_engine();
     }
 
     pub fn mark_b(&mut self) {
-        let t = self.playhead;
-        self.b = Some(t);
-        if self.a.is_some_and(|a| a >= t - 0.02) {
-            self.a = None;
-        }
+        self.b = Some(self.playhead);
+        self.order_marks();
         self.sync_engine();
+    }
+
+    /// Keeps A before B when the two marks cross, so the region is always the span between them.
+    fn order_marks(&mut self) {
+        if let (Some(a), Some(b)) = (self.a, self.b)
+            && b < a
+        {
+            self.a = Some(b);
+            self.b = Some(a);
+        }
     }
 
     pub fn skip(&mut self, dt: f64) {
@@ -688,6 +697,29 @@ mod tests {
     }
 
     #[test]
+    fn the_a_and_b_buttons_mark_the_cursor_and_keep_both() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        rt.state.seek(3.0);
+        click(&mut rt, "set-a");
+        rt.state.seek(8.0);
+        click(&mut rt, "set-b");
+        assert_eq!((rt.state.a, rt.state.b), (Some(3.0), Some(8.0)));
+
+        // marking A past B keeps both and puts the earlier one first
+        rt.state.seek(12.0);
+        click(&mut rt, "set-a");
+        rt.frame(1.0 / 60.0);
+        assert_eq!((rt.state.a, rt.state.b), (Some(8.0), Some(12.0)));
+
+        // and B before A the same way
+        rt.state.seek(1.0);
+        click(&mut rt, "set-b");
+        rt.frame(1.0 / 60.0);
+        assert_eq!((rt.state.a, rt.state.b), (Some(1.0), Some(8.0)));
+    }
+
+    #[test]
     fn dropping_audio_files_adds_them_to_the_library() {
         let dir = std::env::temp_dir().join("stemruner-drop");
         std::fs::create_dir_all(&dir).unwrap();
@@ -789,6 +821,51 @@ mod tests {
             rt.frame(0.016);
         }
         assert!(rt.state.zoom > 2.0, "wheel down zooms in: {}", rt.state.zoom);
+    }
+
+    #[test]
+    fn shift_wheel_moves_the_view_the_way_the_mouse_turns() {
+        let mut rt = demo_rt();
+        rt.state.zoom = 4.0;
+        rt.state.view0 = 10.0;
+        rt.frame(0.0);
+        let (x, y) = rt.find("waveform").unwrap();
+        let mut mods = rune::Mods::default();
+        mods.shift = true;
+        rt.wheel_event(rune::WheelEvent::new(0.0, -100.0).mods(mods).at(x, y));
+        rt.frame(0.016);
+        let after_up = rt.state.view0;
+        assert!(after_up > 10.0, "shift+wheel up scrolls forward: {after_up}");
+        // a sideways wheel scrolls the other way for the same direction
+        rt.wheel_event(rune::WheelEvent::new(100.0, 0.0).at(x, y));
+        rt.frame(0.016);
+        assert!(rt.state.view0 < after_up, "a rightward scroll goes back: {}", rt.state.view0);
+    }
+
+    #[test]
+    fn the_middle_button_drags_the_song_sideways() {
+        let mut rt = demo_rt();
+        rt.state.zoom = 4.0;
+        rt.state.view0 = 10.0;
+        rt.frame(0.0);
+        let (x, y) = rt.find("waveform").unwrap();
+        let span = rt.state.span();
+        let ([_, _, width, _], _) = rt.presented("waveform").unwrap();
+        let width = width as f64;
+        rt.button_down(x, y, rune::PointerButton::Middle);
+        rt.pointer_move(x - 60.0, y);
+        rt.frame(0.016);
+        rt.button_up(x - 60.0, y, rune::PointerButton::Middle);
+        rt.frame(0.016);
+        let moved = rt.state.view0 - 10.0;
+        let want = 60.0 / width * span;
+        assert!(
+            (moved - want).abs() < want * 0.35,
+            "dragging left moved the view {moved} s, wanted about {want}"
+        );
+        // the demo song starts with A 6.0, B 11.5: a middle drag must leave them alone
+        assert_eq!((rt.state.a, rt.state.b), (Some(6.0), Some(11.5)), "a middle drag does not move A-B");
+        assert!(!rt.state.panning, "letting go of the middle button ends the pan");
     }
 
     #[test]

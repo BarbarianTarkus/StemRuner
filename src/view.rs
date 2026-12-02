@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use rune::tok::{self, type_};
 use rune::{
-    Cursor, Cx, Color, Drag, El, LineCap, Phase, Shape, Tx, WheelEvent, canvas_with, col, el, row,
-    text, text_input,
+    Cursor, Cx, Color, Drag, El, LineCap, Phase, PointerButton, Shape, Tx, WheelEvent, canvas_with,
+    col, el, row, text, text_input,
 };
 
 use crate::library;
@@ -539,7 +539,7 @@ fn waveform(s: &State, p: &Pal, dark: bool) -> El {
             let (start, span) = s.view_range();
             // Shift+wheel and a sideways wheel scroll, as in every editor and browser
             if e.mods.shift || (e.dx != 0.0 && e.dy == 0.0) {
-                s.pan((e.dx + e.dy) as f64 / w * span);
+                s.pan(-(e.dx + e.dy) as f64 / w * span);
                 return true;
             }
             let at = start + (e.x.clamp(0.0, w as f32) as f64 / w) * span;
@@ -547,10 +547,21 @@ fn waveform(s: &State, p: &Pal, dark: bool) -> El {
             s.zoom_at((e.dy as f64 * 0.004).exp(), at);
             true
         })
-        .on_drag(|s: &mut State, d: &mut Drag, _tx: &mut Tx| {
+        .pointer_buttons([PointerButton::Middle])
+        .on_drag(|s: &mut State, d: &mut Drag, tx: &mut Tx| {
             let (start, span) = s.view_range();
             let width = d.w.max(1.0);
             if s.duration() <= 0.0 || span <= 0.0 {
+                return;
+            }
+            // the middle button drags the song under a fixed view, like a map
+            if tx.button() == PointerButton::Middle {
+                match d.phase {
+                    Phase::Down => s.panning = true,
+                    // dragging right pulls the song right, so the view starts earlier
+                    Phase::Move => s.pan(-(d.dx as f64 / width as f64) * span),
+                    Phase::Up => s.panning = false,
+                }
                 return;
             }
             let at = |x: f32| start + (x.clamp(0.0, width) as f64 / width as f64) * span;
@@ -903,13 +914,8 @@ fn transport(s: &State, p: &Pal) -> El {
         outlined(p, "skip-fwd", "+5s").on_press(|s: &mut State| s.skip(5.0)),
     ];
     let right = vec![
-        group(
-            p,
-            vec![
-                ab(p, "set-a", "A", "Marcar el punto A aquí"),
-                ab(p, "set-b", "B", "Marcar el punto B aquí"),
-            ],
-        ),
+        ab(p, "set-a", "A", "Marcar el punto A en el cursor"),
+        ab(p, "set-b", "B", "Marcar el punto B en el cursor"),
         row()
             .key("loop")
             .role("button")

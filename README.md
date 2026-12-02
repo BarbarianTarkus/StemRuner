@@ -20,12 +20,15 @@ aún no está.
 - Arrastra sobre la onda para marcar A-B; un clic corto mueve la posición. Después puedes
   agarrar cualquiera de los dos extremos (las asas de arriba y abajo, el cursor cambia a ↔
   encima de ellas) para mover solo A o solo B, o poner cada punto con los botones **A** y **B**
-  del transporte, que lo marcan donde está el cursor de reproducción.
+  del transporte, que lo marcan en el punto exacto del cursor de reproducción (los dos puntos se
+  conservan; si el nuevo queda antes del otro, se ordenan solos).
 - **Vista general**, encima de la onda: el mini-mapa de la canción entera con los fragmentos en
   su color y la ventana visible. Arrastra en él para moverte; `−`, el número del zoom y `+`
   acercan o alejan (un clic en el número vuelve a la canción entera).
-- **Rueda** aleja la onda (hacia arriba) y la acerca (hacia abajo); **Mayús+rueda** o la
-  rueda lateral/trackpad la desplazan de lado. Un clic en un fragmento de la onda acerca a su tramo.
+- **Rueda** aleja la onda (hacia arriba) y la acerca (hacia abajo); **Mayús+rueda**, la
+  rueda lateral del ratón o el trackpad la desplazan de lado, y **arrastrar con el botón
+  central** mueve la canción bajo la vista, como un mapa. Un clic en un fragmento de la onda
+  acerca a su tramo.
 - **Transporte**: `⏮` vuelve al inicio del tramo, `-5s` / `+5s` saltan cinco segundos y el
   botón azul reproduce o pausa (al lado lleva el atajo real). **Bucle A-B** repite el tramo.
   `Espacio` reproduce o pausa, `←`/`→` mueven 2 s, `Esc` borra A-B.
@@ -41,6 +44,15 @@ aún no está.
 
 La biblioteca y los fragmentos se guardan en `%APPDATA%\StemRuner\library.json`; los atajos,
 en `%APPDATA%\StemRuner\settings.json`.
+
+## Instalador (Windows)
+
+`powershell -ExecutionPolicy Bypass -File package.ps1` compila en release y deja
+`release\StemRuner.msix`, firmado con un certificado de desarrollo `devcert.pfx` (creado la
+primera vez). Para instalarlo hay que confiar antes en ese certificado, una vez por máquina y
+como administrador: `winapp cert install devcert.pfx`; después, doble clic en el `.msix` o
+`Add-AppxPackage release\StemRuner.msix`. Ojo: dentro de un paquete MSIX, `%APPDATA%\StemRuner`
+se redirige al almacén local del paquete (los datos siguen ahí, en `%LOCALAPPDATA%\Packages\...`).
 
 ## Desarrollo
 
