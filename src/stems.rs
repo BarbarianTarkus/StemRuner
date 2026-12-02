@@ -418,12 +418,69 @@ impl Stems {
     /// The drums stem of `input` from the last separation, when it is still on disk.
     pub fn drums_stem(&self, input: &Path) -> Option<PathBuf> {
         let song = input.file_stem()?.to_string_lossy().to_string();
-        self.outputs.iter().find(|p| {
-            let file = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-            // stems/<song>/<model>/<song> (drums).flac
-            let owner = p.ancestors().nth(2).and_then(|a| a.file_name()).map(|n| n.to_string_lossy().to_string());
-            file.contains("drum") && owner.as_deref() == Some(song.as_str())
-        }).cloned()
+        self.outputs
+            .iter()
+            .find(|p| {
+                let file = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+                // stems/<song>/<model>/<song> (drums).flac
+                let owner = p
+                    .ancestors()
+                    .nth(2)
+                    .and_then(|a| a.file_name())
+                    .map(|n| n.to_string_lossy().to_string());
+                file.contains("drum") && owner.as_deref() == Some(song.as_str())
+            })
+            .cloned()
+            .or_else(|| {
+                // a separation from an earlier session is only on disk
+                self.stem_files(input)
+                    .into_iter()
+                    .find(|(name, _)| name == "Drums")
+                    .map(|(_, path)| path)
+            })
+    }
+
+    /// Stems already separated for `input`, one per lane, in the usual order
+    /// (vocals, drums, bass, other, guitar, piano). With several model folders the
+    /// most recently written file of each name wins.
+    pub fn stem_files(&self, input: &Path) -> Vec<(String, PathBuf)> {
+        let Some(song) = input.file_stem().map(|s| s.to_string_lossy().to_string()) else {
+            return Vec::new();
+        };
+        let Ok(models) = std::fs::read_dir(self.base.join("stems").join(song)) else {
+            return Vec::new();
+        };
+        let mut found: Vec<(u64, String, PathBuf)> = Vec::new();
+        for model in models.flatten() {
+            let Ok(files) = std::fs::read_dir(model.path()) else { continue };
+            for file in files.flatten() {
+                let path = file.path();
+                let ext = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                if !matches!(ext.as_str(), "flac" | "wav" | "mp3" | "m4a") {
+                    continue;
+                }
+                let at = file
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_secs());
+                found.push((at, lane_name(&path), path));
+            }
+        }
+        found.sort_by(|a, b| b.0.cmp(&a.0));
+        let mut lanes: Vec<(String, PathBuf)> = Vec::new();
+        for (_, name, path) in found {
+            if !lanes.iter().any(|(seen, _)| *seen == name) {
+                lanes.push((name, path));
+            }
+        }
+        lanes.sort_by_key(|(name, _)| lane_rank(name));
+        lanes
     }
 
     /// Start the one-time installation on a worker thread.
@@ -563,6 +620,46 @@ impl Stems {
             tx.wake_after(Duration::from_millis(120));
         }
         true
+    }
+}
+
+/// Lane name from the file audio-separator wrote: `song (Vocals)_model.flac` → `Vocals`.
+fn lane_name(path: &Path) -> String {
+    let file = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    for (needle, label) in [
+        ("vocal", "Vocals"),
+        ("drum", "Drums"),
+        ("bass", "Bass"),
+        ("guitar", "Guitar"),
+        ("piano", "Piano"),
+        ("other", "Other"),
+        ("instrumental", "Instrumental"),
+    ] {
+        if file.contains(needle) {
+            return label.to_string();
+        }
+    }
+    let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let mut chars = stem.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => "Pista".to_string(),
+    }
+}
+
+fn lane_rank(name: &str) -> usize {
+    match name {
+        "Vocals" => 0,
+        "Drums" => 1,
+        "Bass" => 2,
+        "Other" => 3,
+        "Guitar" => 4,
+        "Piano" => 5,
+        "Instrumental" => 6,
+        _ => 7,
     }
 }
 
@@ -1238,6 +1335,36 @@ mod tests {
         assert_eq!(s.runtime(&model("model_bs_roformer_ep_317_sdr_12.9755.ckpt")), "GPU · ROCm");
         assert_eq!(s.runtime(&model("UVR-MDX-NET-Inst_HQ_3.onnx")), "CPU · MDX (ONNX) sin GPU");
         assert_eq!(s.device_label(), "ROCm");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn six_stems_are_found_on_disk_in_lane_order() {
+        let dir = std::env::temp_dir().join(format!("stemruner-lanes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let model = dir.join("stems").join("demo").join("htdemucs_6s");
+        std::fs::create_dir_all(&model).unwrap();
+        for stem in ["Piano", "Vocals", "Guitar", "Bass", "Other", "Drums"] {
+            std::fs::write(model.join(format!("demo ({stem})_htdemucs_6s.flac")), b"x").unwrap();
+        }
+        // a stray text file in the same folder is not a lane
+        std::fs::write(model.join("notes.txt"), b"x").unwrap();
+        let mut s = Stems::default();
+        s.base = dir.clone();
+        let names: Vec<String> = s
+            .stem_files(Path::new("demo.mp3"))
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(names, vec!["Vocals", "Drums", "Bass", "Other", "Guitar", "Piano"]);
+        // a four-stem separation is just as valid: no lane is required
+        let four = dir.join("stems").join("demo").join("htdemucs_ft");
+        std::fs::create_dir_all(&four).unwrap();
+        for stem in ["Vocals", "Drums", "Bass", "Other"] {
+            std::fs::write(four.join(format!("demo ({stem}).wav")), b"x").unwrap();
+        }
+        assert_eq!(s.stem_files(Path::new("demo.mp3")).len(), 6, "the six-stem model still wins names");
+        assert!(s.stem_files(Path::new("missing.mp3")).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

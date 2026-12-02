@@ -166,12 +166,15 @@ struct Shared {
     rate: AtomicU32,
 }
 
+#[derive(Clone)]
 enum Cmd {
     Play(bool),
     Seek(f64),
     Speed(f32),
     Region(Option<(f64, f64)>),
     Gap(f32),
+    /// One level per voice, in the order the engine was opened.
+    Gains(Vec<f32>),
 }
 
 struct Voice {
@@ -190,6 +193,33 @@ struct Voice {
     wait: f32,
     stretch: Stretch,
     input: Vec<f32>,
+    /// Lane level: 0 for muted, up to 1 for the saved volume.
+    gain: f32,
+}
+
+impl Voice {
+    fn new(samples: Arc<Vec<f32>>, sample_rate: u32, speed: f32, gain: f32) -> Self {
+        let frames = samples.len() / 2;
+        Self {
+            samples,
+            frames,
+            sample_rate,
+            pos: 0,
+            rate: speed.clamp(0.25, 2.0),
+            playing: false,
+            ended: false,
+            region: None,
+            gap: 0.0,
+            wait: 0.0,
+            stretch: Stretch::new(
+                2,
+                (sample_rate as f32 * 0.2) as usize,
+                (sample_rate as f32 * 0.03) as usize,
+            ),
+            input: Vec::new(),
+            gain,
+        }
+    }
 }
 
 impl Voice {
@@ -222,6 +252,8 @@ impl Voice {
                     (b > a && a < self.frames).then_some((a, b.min(self.frames)))
                 });
             }
+            // the mixer distributes levels one voice at a time
+            Cmd::Gains(_) => {}
         }
     }
 
@@ -265,7 +297,14 @@ impl Voice {
                 break;
             }
             let src = &self.samples[self.pos * 2..(self.pos + avail) * 2];
-            self.input[written * 2..(written + avail) * 2].copy_from_slice(src);
+            let dst = &mut self.input[written * 2..(written + avail) * 2];
+            if self.gain == 1.0 {
+                dst.copy_from_slice(src);
+            } else {
+                for (d, s) in dst.iter_mut().zip(src) {
+                    *d = s * self.gain;
+                }
+            }
             self.pos += avail;
             written += avail;
             if self.region.is_none() && self.pos >= self.frames {
@@ -279,6 +318,73 @@ impl Voice {
     }
 }
 
+/// The level each lane plays at: a solo hides every other lane, a mute hides one.
+pub fn mix_gains(volumes: &[f32], mutes: &[bool], solos: &[bool]) -> Vec<f32> {
+    let any_solo = solos.iter().any(|s| *s);
+    (0..volumes.len())
+        .map(|i| {
+            let on = if any_solo {
+                solos.get(i).copied().unwrap_or(false)
+            } else {
+                !mutes.get(i).copied().unwrap_or(false)
+            };
+            if on { volumes[i].clamp(0.0, 1.0) } else { 0.0 }
+        })
+        .collect()
+}
+
+/// Sums the voices in the audio callback: the first voice is the clock, the rest
+/// are the stems. Silent voices keep rendering so unmuting them stays in sync.
+struct Mixer {
+    voices: Vec<Voice>,
+    sum: Vec<f32>,
+    block: Vec<f32>,
+}
+
+impl Mixer {
+    fn new(voices: Vec<Voice>) -> Self {
+        Self { voices, sum: Vec::new(), block: Vec::new() }
+    }
+
+    fn apply(&mut self, cmd: Cmd) {
+        match cmd {
+            Cmd::Gains(gains) => {
+                for (voice, gain) in self.voices.iter_mut().zip(gains) {
+                    let gain = gain.clamp(0.0, 1.0);
+                    // cutting a voice to zero must not leave the stretcher's ring behind
+                    if gain == 0.0 && voice.gain > 0.0 {
+                        voice.stretch.reset();
+                    }
+                    voice.gain = gain;
+                }
+            }
+            other => self.voices.iter_mut().for_each(|v| v.apply(other.clone())),
+        }
+    }
+
+    fn render(&mut self, out: &mut [f32]) {
+        self.sum.clear();
+        self.sum.resize(out.len(), 0.0);
+        self.block.clear();
+        self.block.resize(out.len(), 0.0);
+        for voice in &mut self.voices {
+            voice.render(&mut self.block);
+            for (sum, sample) in self.sum.iter_mut().zip(self.block.iter()) {
+                *sum += *sample;
+            }
+        }
+        for (out, sum) in out.iter_mut().zip(self.sum.iter()) {
+            *out = sum.clamp(-1.0, 1.0);
+        }
+    }
+
+    /// Position of the clock voice, and whether any voice is still playing.
+    fn clock(&self) -> (usize, bool) {
+        let voice = self.voices.first();
+        (voice.map_or(0, |v| v.pos), voice.is_some_and(|v| v.playing))
+    }
+}
+
 pub struct Engine {
     shared: Arc<Shared>,
     tx: mpsc::Sender<Cmd>,
@@ -288,6 +394,17 @@ pub struct Engine {
 impl Engine {
     pub fn open(
         samples: Arc<Vec<f32>>,
+        sample_rate: u32,
+        speed: f32,
+        region: Option<(f64, f64)>,
+    ) -> Result<Self, String> {
+        Self::open_mix(vec![(samples, sample_rate, 1.0)], sample_rate, speed, region)
+    }
+
+    /// One output stream for several clips: the first is the clock, all of them
+    /// play in the same seconds even when their rates differ.
+    pub fn open_mix(
+        clips: Vec<(Arc<Vec<f32>>, u32, f32)>,
         sample_rate: u32,
         speed: f32,
         region: Option<(f64, f64)>,
@@ -306,28 +423,18 @@ impl Engine {
             .ok_or_else(|| format!("la salida no admite estéreo f32 a {sample_rate} Hz"))?;
         let config: StreamConfig = supported.with_sample_rate(sample_rate).into();
 
-        let frames = samples.len() / 2;
         let shared = Arc::new(Shared {
             pos: AtomicU64::new(0),
             playing: AtomicBool::new(false),
             ended: AtomicBool::new(false),
             rate: AtomicU32::new(sample_rate),
         });
-        let mut voice = Voice {
-            samples,
-            frames,
-            sample_rate,
-            pos: 0,
-            rate: speed.clamp(0.25, 2.0),
-            playing: false,
-            ended: false,
-            region: None,
-            gap: 0.0,
-            wait: 0.0,
-            stretch: Stretch::new(2, (sample_rate as f32 * 0.2) as usize, (sample_rate as f32 * 0.03) as usize),
-            input: Vec::new(),
-        };
-        voice.apply(Cmd::Region(region));
+        let voices = clips
+            .into_iter()
+            .map(|(samples, rate, gain)| Voice::new(samples, rate, speed, gain))
+            .collect();
+        let mut mixer = Mixer::new(voices);
+        mixer.apply(Cmd::Region(region));
 
         let (tx, rx) = mpsc::channel::<Cmd>();
         let live = shared.clone();
@@ -336,12 +443,13 @@ impl Engine {
                 config,
                 move |out: &mut [f32], _: &cpal::OutputCallbackInfo| {
                     while let Ok(cmd) = rx.try_recv() {
-                        voice.apply(cmd);
+                        mixer.apply(cmd);
                     }
-                    voice.render(out);
-                    live.pos.store(voice.pos as u64, Ordering::Relaxed);
-                    live.playing.store(voice.playing, Ordering::Relaxed);
-                    live.ended.store(voice.ended, Ordering::Relaxed);
+                    mixer.render(out);
+                    let (pos, playing) = mixer.clock();
+                    live.pos.store(pos as u64, Ordering::Relaxed);
+                    live.playing.store(playing, Ordering::Relaxed);
+                    live.ended.store(mixer.voices.iter().all(|v| v.ended), Ordering::Relaxed);
                 },
                 |err| eprintln!("audio: {err}"),
                 None,
@@ -376,6 +484,11 @@ impl Engine {
 
     pub fn region(&self, region: Option<(f64, f64)>) {
         let _ = self.tx.send(Cmd::Region(region));
+    }
+
+    /// Levels in voice order: the clock first, then each lane.
+    pub fn gains(&self, gains: &[f32]) {
+        let _ = self.tx.send(Cmd::Gains(gains.to_vec()));
     }
 
     pub fn pos_secs(&self) -> f64 {
@@ -431,6 +544,7 @@ mod tests {
             wait: 0.0,
             stretch: Stretch::preset_default(2, clip.sample_rate),
             input: Vec::new(),
+            gain: 1.0,
         };
         voice.apply(Cmd::Region(Some((0.5, 1.0))));
         let (a, b) = voice.region.unwrap();
@@ -456,6 +570,7 @@ mod tests {
             wait: 0.0,
             stretch: Stretch::preset_default(2, clip.sample_rate),
             input: Vec::new(),
+            gain: 1.0,
         };
         voice.apply(Cmd::Region(Some((0.5, 1.0))));
         voice.apply(Cmd::Speed(2.0));
@@ -494,6 +609,7 @@ mod tests {
             wait: 0.0,
             stretch: Stretch::preset_default(2, clip.sample_rate),
             input: Vec::new(),
+            gain: 1.0,
         };
         voice.apply(Cmd::Gap(0.5));
         voice.apply(Cmd::Region(Some((0.5, 1.0))));
@@ -561,6 +677,7 @@ mod tests {
                 wait: 0.0,
                 stretch: Stretch::preset_default(2, rate),
                 input: Vec::new(),
+                gain: 1.0,
             };
             voice.apply(Cmd::Play(true));
             let mut out = vec![0.0f32; 2048 * 2];
@@ -583,5 +700,59 @@ mod tests {
         if let Ok(engine) = Engine::open(clip.samples, clip.sample_rate, 1.0, None) {
             engine.play(false);
         }
+    }
+
+    #[test]
+    fn a_solo_hides_the_other_lanes_and_a_mute_hides_one() {
+        let (vols, mutes, solos) = ([0.8, 0.6, 1.0], [false, true, false], [false, false, false]);
+        assert_eq!(mix_gains(&vols, &mutes, &solos), vec![0.8, 0.0, 1.0], "a mute only hides its lane");
+        let solos = [false, true, false];
+        assert_eq!(mix_gains(&vols, &mutes, &solos), vec![0.0, 0.6, 0.0], "a solo hides the rest");
+        // a solo wins over another lane's mute, so solo+mute never leaves silence
+        let mutes = [true, true, true];
+        assert_eq!(mix_gains(&vols, &mutes, &solos), vec![0.0, 0.6, 0.0]);
+    }
+
+    #[test]
+    fn the_mixer_sums_lanes_and_respects_their_gains() {
+        let clip = Clip::synthetic(1.0);
+        let voices = vec![
+            Voice::new(clip.samples.clone(), clip.sample_rate, 1.0, 0.0),
+            Voice::new(clip.samples.clone(), clip.sample_rate, 1.0, 1.0),
+        ];
+        let mut mixer = Mixer::new(voices);
+        mixer.apply(Cmd::Play(true));
+        let mut out = vec![0.0f32; 1024 * 2];
+        let peak = |out: &[f32]| out.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        // one audible lane
+        let mut loudest = 0.0f32;
+        for _ in 0..10 {
+            mixer.render(&mut out);
+            loudest = loudest.max(peak(&out));
+        }
+        assert!(loudest > 0.01, "the lane is audible: {loudest}");
+        // two identical lanes in phase add up to about twice the level
+        let both = {
+            // compare one block after both lanes have rendered the same frames
+            let mut m = Mixer::new(vec![
+                Voice::new(clip.samples.clone(), clip.sample_rate, 1.0, 1.0),
+                Voice::new(clip.samples.clone(), clip.sample_rate, 1.0, 1.0),
+            ]);
+            m.apply(Cmd::Play(true));
+            let mut out = vec![0.0f32; 1024 * 2];
+            for _ in 0..10 {
+                m.render(&mut out);
+            }
+            peak(&out)
+        };
+        assert!(both > loudest * 1.5, "two identical lanes add up: {both} vs {loudest}");
+        // muting every lane leaves silence, and the clock keeps the position moving
+        mixer.apply(Cmd::Gains(vec![0.0, 0.0]));
+        let before = mixer.clock().0;
+        for _ in 0..3 {
+            mixer.render(&mut out);
+        }
+        assert!(out.iter().all(|v| *v == 0.0), "muted lanes are silent");
+        assert!(mixer.clock().0 > before, "the clock voice still advances when everything is muted");
     }
 }

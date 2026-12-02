@@ -366,6 +366,192 @@ fn waveform_block(s: &State, p: &Pal, dark: bool) -> El {
         .child(transport(s, p))
 }
 
+fn lane_color(name: &str) -> Color {
+    match name {
+        "Vocals" => c("#A78BFA"),
+        "Drums" => c("#60A5FA"),
+        "Bass" => c("#F472B6"),
+        "Guitar" => c("#34D399"),
+        "Piano" => c("#94A3B8"),
+        "Other" => c("#FB923C"),
+        _ => c("#FBBF24"),
+    }
+}
+
+fn lane_status(lane: &crate::Lane) -> String {
+    if lane.solo {
+        "Solo".into()
+    } else if lane.muted {
+        "Silenciada".into()
+    } else {
+        format!("{}%", (lane.volume * 100.0).round() as i32)
+    }
+}
+
+/// A stem's row: name, state, volume and M/S on the left, its wave on the right.
+fn lane_row(s: &State, p: &Pal, dark: bool, i: usize, lane: &crate::Lane) -> El {
+    let color = lane_color(&lane.name);
+    let status_color = if lane.solo {
+        p.teal
+    } else if lane.muted {
+        p.subtle
+    } else {
+        p.muted
+    };
+    let track_w = 64.0;
+    let level_w = track_w * lane.volume;
+    let slider = el()
+        .key(format!("lane-volume-{i}"))
+        .role("slider")
+        .label(format!("Volumen de {}", lane.name))
+        .w(track_w)
+        .h(4.0)
+        .radius(2.0)
+        .fill(p.line)
+        .cursor(Cursor::ResizeEw)
+        .on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| {
+            s.set_lane_volume(i, d.x / d.w.max(1.0));
+        })
+        .child(el().w(level_w).h(4.0).radius(2.0).fill(color.alpha(0.8)));
+    let toggle = |key: String, glyph: &'static str, on: bool, mute: bool| {
+        let name = if mute { "Silenciar" } else { "Solo" };
+        el()
+            .key(key)
+            .role("button")
+            .label(name.to_string())
+            .w(20.0)
+            .h(18.0)
+            .center()
+            .radius(3.0)
+            .fill(if on { p.accent } else { p.card })
+            .border(1.0, if on { p.card } else { p.line })
+            .on_press(move |s: &mut State| {
+                if mute {
+                    s.toggle_mute(i);
+                } else {
+                    s.toggle_solo(i);
+                }
+            })
+            .child(
+                text(glyph.to_string())
+                    .font(type_::MONO_CAPTION)
+                    .color(if on { Color::WHITE } else { p.muted }),
+            )
+    };
+    row()
+        .w_full()
+        .h(48.0)
+        .items_center()
+        .child(
+            col()
+                .w(210.0)
+                .min_w(210.0)
+                .py(4.0)
+                .px(10.0)
+                .gap(5.0)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(6.0)
+                        .items_center()
+                        .child(dot(color).w(7.0).h(7.0))
+                        .child(text(lane.name.clone()).font(type_::LABEL).color(p.text))
+                        .child(el().grow(1.0))
+                        .child(text(lane_status(lane)).font(type_::MONO_CAPTION).color(status_color)),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .items_center()
+                        .child(slider)
+                        .child(el().grow(1.0))
+                        .child(toggle(format!("lane-mute-{i}"), "M", lane.muted, true))
+                        .child(toggle(format!("lane-solo-{i}"), "S", lane.solo, false)),
+                ),
+        )
+        .child(lane_wave(s, p, dark, i, lane))
+}
+
+fn lane_wave(s: &State, p: &Pal, dark: bool, i: usize, lane: &crate::Lane) -> El {
+    let bands: Vec<(f64, f64, Color)> = s
+        .song()
+        .map(|song| {
+            song.fragments
+                .iter()
+                .enumerate()
+                .map(|(n, f)| (f.a, f.b, tok::accent(n + 1, dark)))
+                .collect()
+        })
+        .unwrap_or_default();
+    let clip = &lane.clip;
+    el()
+        .key(format!("lane-wave-{i}"))
+        .role("group")
+        .label(format!("Forma de onda de {}", lane.name))
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .on_layout_tx(|s: &mut State, r: [f32; 4], _tx: &mut Tx| s.wave_w = r[2])
+        .on_wheel(wave_wheel)
+        .pointer_buttons([PointerButton::Middle])
+        .on_drag(ab_drag)
+        .child(
+            canvas_with(wave_shape(
+                s,
+                p,
+                bands,
+                clip.samples.clone(),
+                clip.frames(),
+                clip.gain,
+                clip.sample_rate as f64,
+            ))
+            .w_full()
+            .h_full(),
+        )
+}
+
+fn multitrack_block(s: &State, p: &Pal, dark: bool) -> El {
+    let mut rows = col().w_full().max_h(300.0).min_h(0.0).scroll(ScrollSpec::default());
+    if s.lanes.is_empty() {
+        let note = if s.stems_loading {
+            "Cargando stems…"
+        } else {
+            "Sin stems para esta canción"
+        };
+        rows = rows.child(
+            col()
+                .w_full()
+                .h(120.0)
+                .center()
+                .gap(6.0)
+                .child(text(note).font(type_::BODY).color(p.text))
+                .child(
+                    text("Separa los stems y vuelve a este modo.")
+                        .font(type_::LABEL)
+                        .color(p.muted),
+                ),
+        );
+    }
+    for (i, lane) in s.lanes.iter().enumerate() {
+        if i > 0 {
+            rows = rows.child(el().w_full().h(1.0).fill(p.line));
+        }
+        rows = rows.child(lane_row(s, p, dark, i, lane));
+    }
+    col()
+        .w_full()
+        .radius(10.0)
+        .clip_rounded(10.0)
+        .fill(p.panel)
+        .border(1.0, p.line)
+        .child(navigator(s, p))
+        .child(el().w_full().h(1.0).fill(p.line))
+        .child(rows)
+        .child(el().w_full().h(1.0).fill(p.line))
+        .child(transport(s, p))
+}
+
 fn main_col(s: &State, p: &Pal, dark: bool) -> El {
     let mut root = col().h_full().grow(1.0).min_w(0.0).padding(20.0).gap(12.0);
     if s.clip.is_none() {
@@ -377,7 +563,11 @@ fn main_col(s: &State, p: &Pal, dark: bool) -> El {
     }
     root = root
         .child(header(s, p, dark))
-        .child(waveform_block(s, p, dark))
+        .child(if s.multi {
+            multitrack_block(s, p, dark)
+        } else {
+            waveform_block(s, p, dark)
+        })
         .child(practice(s, p))
         .child(save_row(s, p))
         .child(strip(s, p, dark));
@@ -424,6 +614,56 @@ fn minutes(secs: f64) -> String {
     }
 }
 
+fn mode_switch(s: &State, p: &Pal) -> El {
+    let segment = |key: &'static str, on: bool, label: &'static str, count: usize| {
+        let multi = key == "mode-multi";
+        let mut button = row()
+            .key(key)
+            .role("button")
+            .label(format!("Reproducir en modo {label}"))
+            .px(9.0)
+            .py(4.0)
+            .gap(5.0)
+            .items_center()
+            .radius(6.0)
+            .fill(if on { p.card } else { p.group })
+            .hover_fill(p.card)
+            .on_press(move |s: &mut State| s.set_multi(multi))
+            .child(
+                text(label)
+                    .font(type_::LABEL)
+                    .color(if on { p.text } else { p.muted }),
+            );
+        if multi && count > 0 {
+            button = button.child(
+                el()
+                    .px(5.0)
+                    .py(1.0)
+                    .radius(4.0)
+                    .fill(p.accent.alpha(0.2))
+                    .child(
+                        text(count.to_string())
+                            .font(type_::MONO_CAPTION)
+                            .color(p.accent),
+                    ),
+            );
+        }
+        button
+    };
+    row()
+        .key("mode-switch")
+        .role("group")
+        .label("Modo de reproducción")
+        .padding(2.0)
+        .gap(2.0)
+        .items_center()
+        .radius(8.0)
+        .fill(p.group)
+        .border(1.0, p.line)
+        .child(segment("mode-normal", !s.multi, "Normal", 0))
+        .child(segment("mode-multi", s.multi, "Multitrack", s.stem_count))
+}
+
 fn header(s: &State, p: &Pal, dark: bool) -> El {
     let _ = dark;
     let title = s.song().map_or_else(|| "Sin canción".to_string(), |song| song.name());
@@ -453,6 +693,22 @@ fn header(s: &State, p: &Pal, dark: bool) -> El {
                 .color(p.muted),
         );
     }
+    head = head
+        .child(mode_switch(s, p))
+        .child(
+            el()
+                .key("separate-stems")
+                .role("button")
+                .label("Separar stems…")
+                .px(10.0)
+                .py(5.0)
+                .radius(7.0)
+                .fill(p.panel)
+                .border(1.0, p.line)
+                .hover_fill(p.card)
+                .on_press(|s: &mut State| s.stems.open())
+                .child(text("Separar stems…").font(type_::LABEL).color(p.text)),
+        );
     head.child(
         row()
             .px(10.0)
@@ -468,32 +724,119 @@ fn header(s: &State, p: &Pal, dark: bool) -> El {
     )
 }
 
-fn waveform(s: &State, p: &Pal, dark: bool) -> El {
+fn wave_wheel(s: &mut State, e: WheelEvent, _tx: &mut Tx) -> bool {
+    if s.clip.is_none() {
+        return false;
+    }
+    let w = s.wave_w.max(1.0) as f64;
+    let (start, span) = s.view_range();
+    // Ctrl/Cmd+wheel zooms around the pointer, the way browsers and editors do
+    if e.mods.ctrl || e.mods.cmd {
+        let at = start + (e.x.clamp(0.0, w as f32) as f64 / w) * span;
+        s.zoom_at((e.dy as f64 * 0.004).exp(), at);
+        return true;
+    }
+    // the wheel scrolls the song; a vertical wheel reads like a sideways one
+    s.pan((e.dx + e.dy) as f64 / w * span);
+    true
+}
+
+fn ab_drag(s: &mut State, d: &mut Drag, tx: &mut Tx) {
+    let (start, span) = s.view_range();
+    let width = d.w.max(1.0);
+    if s.duration() <= 0.0 || span <= 0.0 {
+        return;
+    }
+    // the middle button drags the song under a fixed view, like a map
+    if tx.button() == PointerButton::Middle {
+        match d.phase {
+            Phase::Down => s.panning = true,
+            // dragging right pulls the song right, so the view starts earlier
+            Phase::Move => s.pan(-(d.dx as f64 / width as f64) * span * 0.4),
+            Phase::Up => s.panning = false,
+        }
+        return;
+    }
+    let at = |x: f32| start + (x.clamp(0.0, width) as f64 / width as f64) * span;
+    let tol = span * 8.0 / width as f64;
+    match d.phase {
+        // the selection can be drawn while the song plays; letting go keeps playing
+        Phase::Down => {
+            let p = at(d.x);
+            // near an edge of the selection: move that edge, do not start a new one
+            let edge = match (s.a, s.b) {
+                (Some(a), Some(b)) if (p - a).abs() <= tol && (p - a).abs() <= (p - b).abs() => {
+                    Some(false)
+                }
+                (Some(_), Some(b)) if (p - b).abs() <= tol => Some(true),
+                _ => None,
+            };
+            s.drag_edge = edge;
+            if edge.is_some() {
+                s.drag_from = None;
+            } else {
+                s.drag_from = Some(p);
+                s.a = Some(p);
+                s.b = Some(p);
+            }
+        }
+        Phase::Move => {
+            let p = at(d.x);
+            match s.drag_edge {
+                Some(true) => {
+                    if let Some(a) = s.a {
+                        s.b = Some(p.max(a + 0.02));
+                    }
+                }
+                Some(false) => {
+                    if let Some(b) = s.b {
+                        s.a = Some(p.min(b - 0.02));
+                    }
+                }
+                None => {
+                    let from = s.drag_from.unwrap_or(p);
+                    s.a = Some(from.min(p));
+                    s.b = Some(from.max(p));
+                }
+            }
+        }
+        Phase::Up => {
+            let grabbed = s.drag_edge.take().is_some();
+            s.drag_from = None;
+            if grabbed {
+                s.sync_engine();
+                return;
+            }
+            let (Some(a), Some(b)) = (s.a, s.b) else { return };
+            if b - a < 0.15 {
+                s.a = None;
+                s.b = None;
+                if !s.playing {
+                    s.seek(a);
+                }
+            }
+            s.sync_engine();
+        }
+    }
+}
+
+/// The wave itself, at any height: fragment bands, peaks, the A-B band and the playhead.
+fn wave_shape(
+    s: &State,
+    p: &Pal,
+    bands: Vec<(f64, f64, Color)>,
+    samples: Arc<Vec<f32>>,
+    frames: usize,
+    gain: f32,
+    rate: f64,
+) -> impl Fn([f32; 2], f32) -> Shape + 'static {
     let (start, span) = s.view_range();
     let (a, b) = (s.a, s.b);
     let head = s.playhead;
     let wave = p.text.alpha(0.65);
     let accent = p.accent;
-    let (samples, frames, gain, rate) = match &s.clip {
-        Some(c) => (c.samples.clone(), c.frames(), c.gain, c.sample_rate as f64),
-        None => (Arc::new(Vec::new()), 0, 1.0, 44_100.0),
-    };
-    // saved fragments, the same colours as their cards in the strip below
-    let frags: Vec<(f64, f64, Color, String)> = s
-        .song()
-        .map(|song| {
-            song.fragments
-                .iter()
-                .enumerate()
-                .map(|(i, f)| (f.a, f.b, tok::accent(i + 1, dark), f.name.clone()))
-                .collect()
-        })
-        .unwrap_or_default();
-    let wave_w = s.wave_w;
     let span_min = span.max(1e-9);
-    let bands = frags.clone();
-
-    let build = move |size: [f32; 2], _scale: f32| {
+    move |size: [f32; 2], _scale: f32| {
         let (w, h) = (size[0], size[1]);
         let mut shape = Shape::new();
         if w <= 0.0 || h <= 0.0 || span <= 0.0 {
@@ -503,7 +846,7 @@ fn waveform(s: &State, p: &Pal, dark: bool) -> El {
         let mid = h * 0.5;
         shape = shape.line([0.0, mid], [w, mid], 0.5, LineCap::Butt, wave.alpha(0.3));
 
-        for (fa, fb, color, _) in &bands {
+        for (fa, fb, color) in &bands {
             let (x0, x1) = (x_of(*fa), x_of(*fb));
             if x1 - x0 < 1.0 {
                 continue;
@@ -548,7 +891,31 @@ fn waveform(s: &State, p: &Pal, dark: bool) -> El {
         let x = x_of(head);
         shape = shape.rounded_rect([x - 4.0, 0.0, 8.0, 8.0], 4.0, Color::WHITE);
         shape.line([x, 0.0], [x, h], 2.0, LineCap::Butt, Color::WHITE)
+    }
+}
+
+fn waveform(s: &State, p: &Pal, dark: bool) -> El {
+    let (start, span) = s.view_range();
+    let (a, b) = (s.a, s.b);
+    let (samples, frames, gain, rate) = match &s.clip {
+        Some(c) => (c.samples.clone(), c.frames(), c.gain, c.sample_rate as f64),
+        None => (Arc::new(Vec::new()), 0, 1.0, 44_100.0),
     };
+    // saved fragments, the same colours as their cards in the strip below
+    let frags: Vec<(f64, f64, Color, String)> = s
+        .song()
+        .map(|song| {
+            song.fragments
+                .iter()
+                .enumerate()
+                .map(|(i, f)| (f.a, f.b, tok::accent(i + 1, dark), f.name.clone()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let wave_w = s.wave_w;
+    let span_min = span.max(1e-9);
+    let bands: Vec<(f64, f64, Color)> = frags.iter().map(|(a, b, c, _)| (*a, *b, *c)).collect();
+    let build = wave_shape(s, p, bands, samples, frames, gain, rate);
 
     let mut wave_el = el()
         .key("waveform")
@@ -560,101 +927,9 @@ fn waveform(s: &State, p: &Pal, dark: bool) -> El {
         .clip_rounded(8.0)
         .fill(p.card)
         .on_layout_tx(|s: &mut State, r: [f32; 4], _tx: &mut Tx| s.wave_w = r[2])
-        .on_wheel(|s: &mut State, e: WheelEvent, _tx: &mut Tx| {
-            if s.clip.is_none() {
-                return false;
-            }
-            let w = s.wave_w.max(1.0) as f64;
-            let (start, span) = s.view_range();
-            // Ctrl/Cmd+wheel zooms around the pointer, the way browsers and editors do
-            if e.mods.ctrl || e.mods.cmd {
-                let at = start + (e.x.clamp(0.0, w as f32) as f64 / w) * span;
-                s.zoom_at((e.dy as f64 * 0.004).exp(), at);
-                return true;
-            }
-            // the wheel scrolls the song; a vertical wheel reads like a sideways one
-            s.pan((e.dx + e.dy) as f64 / w * span);
-            true
-        })
+        .on_wheel(wave_wheel)
         .pointer_buttons([PointerButton::Middle])
-        .on_drag(|s: &mut State, d: &mut Drag, tx: &mut Tx| {
-            let (start, span) = s.view_range();
-            let width = d.w.max(1.0);
-            if s.duration() <= 0.0 || span <= 0.0 {
-                return;
-            }
-            // the middle button drags the song under a fixed view, like a map
-            if tx.button() == PointerButton::Middle {
-                match d.phase {
-                    Phase::Down => s.panning = true,
-                    // dragging right pulls the song right, so the view starts earlier
-                    Phase::Move => s.pan(-(d.dx as f64 / width as f64) * span * 0.4),
-                    Phase::Up => s.panning = false,
-                }
-                return;
-            }
-            let at = |x: f32| start + (x.clamp(0.0, width) as f64 / width as f64) * span;
-            let tol = span * 8.0 / width as f64;
-            match d.phase {
-                // the selection can be drawn while the song plays; letting go keeps playing
-                Phase::Down => {
-                    let p = at(d.x);
-                    // near an edge of the selection: move that edge, do not start a new one
-                    let edge = match (s.a, s.b) {
-                        (Some(a), Some(b)) if (p - a).abs() <= tol && (p - a).abs() <= (p - b).abs() => {
-                            Some(false)
-                        }
-                        (Some(_), Some(b)) if (p - b).abs() <= tol => Some(true),
-                        _ => None,
-                    };
-                    s.drag_edge = edge;
-                    if edge.is_some() {
-                        s.drag_from = None;
-                    } else {
-                        s.drag_from = Some(p);
-                        s.a = Some(p);
-                        s.b = Some(p);
-                    }
-                }
-                Phase::Move => {
-                    let p = at(d.x);
-                    match s.drag_edge {
-                        Some(true) => {
-                            if let Some(a) = s.a {
-                                s.b = Some(p.max(a + 0.02));
-                            }
-                        }
-                        Some(false) => {
-                            if let Some(b) = s.b {
-                                s.a = Some(p.min(b - 0.02));
-                            }
-                        }
-                        None => {
-                            let from = s.drag_from.unwrap_or(p);
-                            s.a = Some(from.min(p));
-                            s.b = Some(from.max(p));
-                        }
-                    }
-                }
-                Phase::Up => {
-                    let grabbed = s.drag_edge.take().is_some();
-                    s.drag_from = None;
-                    if grabbed {
-                        s.sync_engine();
-                        return;
-                    }
-                    let (Some(a), Some(b)) = (s.a, s.b) else { return };
-                    if b - a < 0.15 {
-                        s.a = None;
-                        s.b = None;
-                        if !s.playing {
-                            s.seek(a);
-                        }
-                    }
-                    s.sync_engine();
-                }
-            }
-        })
+        .on_drag(ab_drag)
         .child(canvas_with(build).w_full().h_full());
 
     // the two ends of the selection, as wide, resizable strips that also change the cursor

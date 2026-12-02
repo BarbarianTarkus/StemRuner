@@ -18,12 +18,23 @@ use rune::{AppSpec, FileDialogOptions, Key, KeyEvent, TextEdit, Tx};
 
 use library::Library;
 
+/// A stem decoded for multitrack playback, with its own mute, solo and volume.
+pub struct Lane {
+    pub name: String,
+    pub clip: audio::Clip,
+    pub volume: f32,
+    pub muted: bool,
+    pub solo: bool,
+}
+
 pub struct State {
     pub lib: Library,
     pub clip: Option<audio::Clip>,
     pub index: Option<usize>,
     pub engine: Option<audio::Engine>,
     pub engine_song: Option<usize>,
+    /// Whether the open engine is the multitrack mix, to rebuild it when the mode changes.
+    pub engine_multi: bool,
     pub speed: f32,
     /// Selection start/end in seconds.
     pub a: Option<f64>,
@@ -77,6 +88,13 @@ pub struct State {
     pub user_bpm: bool,
     /// The background tempo detector's answer, drained in `poll`.
     pub tempo_rx: Option<Receiver<f32>>,
+    /// Multitrack playback: the mode, the decoded lanes, and its lazy loader.
+    pub multi: bool,
+    pub lanes: Vec<Lane>,
+    /// Stems found on disk for the selected song, drawn in the mode switch.
+    pub stem_count: usize,
+    pub stems_loading: bool,
+    pub stems_rx: Option<Receiver<(String, audio::Clip)>>,
 }
 
 
@@ -125,6 +143,7 @@ impl Default for State {
             index: None,
             engine: None,
             engine_song: None,
+            engine_multi: false,
             speed: 1.0,
             drop_hot: false,
             panning: false,
@@ -159,6 +178,11 @@ impl Default for State {
             detected_bpm: None,
             user_bpm: false,
             tempo_rx: None,
+            multi: false,
+            lanes: Vec::new(),
+            stem_count: 0,
+            stems_loading: false,
+            stems_rx: None,
         };
         s.gap = s.settings.gap;
         s
@@ -211,6 +235,7 @@ impl State {
         }
         self.engine = None;
         self.engine_song = None;
+        self.engine_multi = false;
         self.index = Some(i);
         self.a = None;
         self.b = None;
@@ -240,6 +265,14 @@ impl State {
                 self.clip = None;
                 self.status = format!("No se pudo cargar {}: {e}", path.display());
             }
+        }
+        // a new song starts with its own lanes, or none until separation
+        self.lanes.clear();
+        self.stems_rx = None;
+        self.stems_loading = false;
+        self.stem_count = self.stems.stem_files(&path).len();
+        if self.multi {
+            self.load_stems();
         }
     }
 
@@ -420,17 +453,142 @@ impl State {
         }
     }
 
+    /// Multitrack only once its lanes are decoded; until then the plain mix plays.
+    fn multi_active(&self) -> bool {
+        self.multi && !self.lanes.is_empty()
+    }
+
+    /// Stems already on disk for the selected song, decoded off the UI thread.
+    fn load_stems(&mut self) {
+        let Some(song) = self.song() else { return };
+        let files = self.stems.stem_files(&song.path);
+        self.stem_count = files.len();
+        self.lanes.clear();
+        self.stems_rx = None;
+        self.stems_loading = false;
+        if files.is_empty() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.stems_loading = true;
+        self.stems_rx = Some(rx);
+        std::thread::spawn(move || {
+            for (name, path) in files {
+                if let Ok(clip) = audio::load(&path) {
+                    let _ = tx.send((name, clip));
+                }
+            }
+        });
+    }
+
+    /// New stems on disk (a separation just ended) replace the lanes lazily.
+    fn refresh_stems(&mut self) {
+        let Some(song) = self.song() else { return };
+        let found = self.stems.stem_files(&song.path).len();
+        if found != self.stem_count {
+            self.stem_count = found;
+            if self.multi {
+                self.load_stems();
+            }
+        }
+    }
+
+    /// Switch between the plain mix and the separated lanes.
+    pub fn set_multi(&mut self, on: bool) {
+        if self.multi == on {
+            return;
+        }
+        self.multi = on;
+        if on {
+            self.load_stems();
+            if self.stem_count == 0 {
+                self.status = "Sin stems para esta canción: sepáralos primero.".into();
+            }
+        } else {
+            self.lanes.clear();
+            self.stems_rx = None;
+            self.stems_loading = false;
+            self.status.clear();
+        }
+        self.rebuild_engine();
+    }
+
+    /// Drops the open stream and opens it again with the current mode, keeping the spot.
+    fn rebuild_engine(&mut self) {
+        if self.engine.is_none() {
+            return;
+        }
+        let (playing, at) = (self.playing, self.playhead);
+        self.engine = None;
+        self.ensure_engine();
+        if let Some(e) = &self.engine {
+            e.seek(at);
+            e.play(playing);
+        }
+        self.sync_engine();
+    }
+
+    /// What each lane plays at, after a solo hides the rest or a mute hides one.
+    pub fn lane_gains(&self) -> Vec<f32> {
+        let volumes: Vec<f32> = self.lanes.iter().map(|lane| lane.volume).collect();
+        let mutes: Vec<bool> = self.lanes.iter().map(|lane| lane.muted).collect();
+        let solos: Vec<bool> = self.lanes.iter().map(|lane| lane.solo).collect();
+        audio::mix_gains(&volumes, &mutes, &solos)
+    }
+
+    /// Levels in voice order: the silent clock first, then each lane.
+    fn apply_gains(&mut self) {
+        if let Some(e) = &self.engine {
+            let mut gains = vec![0.0];
+            gains.extend(self.lane_gains());
+            e.gains(&gains);
+        }
+    }
+
+    pub fn set_lane_volume(&mut self, i: usize, volume: f32) {
+        if let Some(lane) = self.lanes.get_mut(i) {
+            lane.volume = (volume.clamp(0.0, 1.0) * 20.0).round() / 20.0;
+        }
+        self.apply_gains();
+    }
+
+    pub fn toggle_mute(&mut self, i: usize) {
+        if let Some(lane) = self.lanes.get_mut(i) {
+            lane.muted = !lane.muted;
+        }
+        self.apply_gains();
+    }
+
+    pub fn toggle_solo(&mut self, i: usize) {
+        if let Some(lane) = self.lanes.get_mut(i) {
+            lane.solo = !lane.solo;
+        }
+        self.apply_gains();
+    }
+
     pub fn ensure_engine(&mut self) {
         let (Some(clip), Some(i)) = (self.clip.as_ref(), self.index) else { return };
-        if self.engine_song == Some(i) && self.engine.is_some() {
+        let multi = self.multi_active();
+        if self.engine_song == Some(i) && self.engine.is_some() && self.engine_multi == multi {
             return;
         }
         self.engine = None;
         self.engine_song = None;
-        match audio::Engine::open(clip.samples.clone(), clip.sample_rate, self.speed, self.region()) {
+        let voices = if multi {
+            // the mix is the clock at zero level: the stems already add up to it
+            let mut voices = vec![(clip.samples.clone(), clip.sample_rate, 0.0)];
+            for (lane, gain) in self.lanes.iter().zip(self.lane_gains()) {
+                voices.push((lane.clip.samples.clone(), lane.clip.sample_rate, gain));
+            }
+            voices
+        } else {
+            vec![(clip.samples.clone(), clip.sample_rate, 1.0)]
+        };
+        match audio::Engine::open_mix(voices, clip.sample_rate, self.speed, self.region()) {
             Ok(e) => {
                 self.engine = Some(e);
                 self.engine_song = Some(i);
+                self.engine_multi = multi;
             }
             Err(err) => self.status = format!("Sin audio: {err}"),
         }
@@ -746,6 +904,35 @@ pub fn open_dialog(s: &mut State, tx: &mut Tx) {
 
 fn poll(s: &mut State, _dt: f64, tx: &mut Tx) -> bool {
     let mut dirty = s.stems.poll(tx);
+    // a finished separation leaves new stems on disk for the selected song
+    if dirty && !s.stems.separating {
+        s.refresh_stems();
+    }
+    if let Some(rx) = s.stems_rx.take() {
+        let mut loaded = false;
+        loop {
+            match rx.try_recv() {
+                Ok((name, clip)) => {
+                    s.lanes.push(Lane { name, clip, volume: 0.8, muted: false, solo: false });
+                    loaded = true;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    // a stem that failed to decode is skipped, the others still play
+                    s.stems_loading = false;
+                    dirty = true;
+                    if loaded {
+                        s.rebuild_engine();
+                    }
+                    break;
+                }
+            }
+        }
+        if s.stems_loading {
+            s.stems_rx = Some(rx);
+            tx.wake_after(Duration::from_millis(120));
+        }
+    }
     if let Some(rx) = &s.tempo_rx {
         if let Ok(bpm) = rx.try_recv() {
             s.tempo_rx = None;
@@ -879,6 +1066,26 @@ fn handle_key(s: &mut State, key: &Key, mods: &rune::Mods) -> bool {
 }
 
 /// Startup state; STEMRUNER_OPEN=<file> opens a song without the file dialog.
+/// `--scene multi`: the demo song with fake lanes, to look at the multitrack view.
+fn multi_scene(s: &mut State) {
+    s.load_demo();
+    let Some(secs) = s.clip.as_ref().map(audio::Clip::secs) else { return };
+    s.multi = true;
+    let lanes = ["Vocals", "Drums", "Bass", "Other", "Guitar", "Piano"];
+    s.stem_count = lanes.len();
+    s.lanes = lanes
+        .iter()
+        .enumerate()
+        .map(|(i, name)| Lane {
+            name: name.to_string(),
+            clip: audio::Clip::synthetic(secs),
+            volume: 0.8,
+            muted: false,
+            solo: i == 1,
+        })
+        .collect();
+}
+
 fn init() -> State {
     let mut s = State::default();
     if let Some(dir) = &s.settings.stem_models {
@@ -923,7 +1130,7 @@ fn main() {
         return;
     }
     rune::run(AppSpec::<State> {
-        scenes: &[("demo", |s: &mut State| s.load_demo())],
+        scenes: &[("demo", |s: &mut State| s.load_demo()), ("multi", multi_scene)],
         poll: Some(poll),
         on_key: Some(on_key),
         min_size: Some((900.0, 620.0)),
@@ -1057,6 +1264,64 @@ mod tests {
         assert_eq!(rt.state.song().unwrap().fragments.len(), 1, "fragment saved");
         assert_eq!(rt.state.song().unwrap().fragments[0].name, "Fragmento 1");
         assert!(rt.find("frag-0").is_some(), "strip shows it");
+    }
+
+    #[test]
+    fn the_mode_switch_shows_a_lane_per_stem_and_m_and_s_change_the_mix() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        let lane = |name: &str| Lane {
+            name: name.into(),
+            clip: audio::Clip::synthetic(0.2),
+            volume: 0.8,
+            muted: false,
+            solo: false,
+        };
+        rt.state.multi = true;
+        rt.state.stem_count = 2;
+        rt.state.lanes = vec![lane("Vocals"), lane("Drums")];
+        rt.invalidate();
+        rt.frame(0.0);
+        assert!(rt.find("lane-wave-0").is_some(), "one lane per stem");
+        assert!(rt.find("lane-wave-1").is_some());
+        assert_eq!(rt.state.lane_gains(), vec![0.8, 0.8]);
+        // a mute silences a lane, a solo silences the others
+        click(&mut rt, "lane-mute-0");
+        rt.frame(0.016);
+        assert_eq!(rt.state.lane_gains(), vec![0.0, 0.8]);
+        click(&mut rt, "lane-solo-1");
+        rt.frame(0.016);
+        assert_eq!(rt.state.lane_gains(), vec![0.0, 0.8]);
+        // the lanes share the selection: a drag on any of their waves marks A-B
+        let (x, y) = rt.find("lane-wave-0").unwrap();
+        let ([_, _, w, _], _) = rt.presented("lane-wave-0").unwrap();
+        rt.pointer_down(x - w * 0.2, y);
+        rt.pointer_move(x + w * 0.1, y);
+        rt.pointer_up(x + w * 0.1, y);
+        rt.frame(0.016);
+        let (a, b) = (rt.state.a.unwrap(), rt.state.b.unwrap());
+        assert!(a > 5.0 && b > a + 3.0, "the lane drag moved the selection: {a}..{b}");
+        // back to Normal: the lanes are released and the switch shows again
+        click(&mut rt, "mode-normal");
+        rt.frame(0.016);
+        assert!(!rt.state.multi);
+        assert!(rt.state.lanes.is_empty());
+        assert!(rt.find("mode-multi").is_some());
+    }
+
+    #[test]
+    fn the_mode_switch_without_stems_stays_in_multitrack_and_explains() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        click(&mut rt, "mode-multi");
+        rt.frame(0.016);
+        assert!(rt.state.multi, "the mode is remembered even with no stems");
+        assert!(rt.state.lanes.is_empty());
+        assert!(rt.find("lane-wave-0").is_none());
+        assert!(rt.state.status.contains("sepáralos"), "{}", rt.state.status);
+        click(&mut rt, "mode-normal");
+        rt.frame(0.016);
+        assert!(!rt.state.multi);
     }
 
     fn press(rt: &mut Runtime<State>, text: &str, mods: rune::Mods) {
