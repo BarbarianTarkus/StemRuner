@@ -26,6 +26,9 @@ try {
     --entrypoint stem-runer.exe --version $version --if-exists Overwrite }
 } finally { Pop-Location }
 
+# the app tile, Start menu and splash art all come from one source image
+Step 'manifest update-assets' { winapp manifest update-assets assets\icon.svg --manifest dist\Package.appxmanifest }
+
 if (-not (Test-Path devcert.pfx)) {
   Step 'cert generate' { winapp cert generate --manifest dist\Package.appxmanifest --output devcert.pfx }
 }
