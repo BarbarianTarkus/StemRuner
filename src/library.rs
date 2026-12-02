@@ -31,6 +31,21 @@ pub struct Fragment {
     pub a: f64,
     pub b: f64,
     pub speed: f32,
+    /// Free labels ("intro", "solo"), typed separated by commas.
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+/// Splits "intro, solo , " into ["intro", "solo"], dropping blanks and repeats.
+pub fn parse_tags(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for tag in text.split(',') {
+        let tag = tag.trim();
+        if !tag.is_empty() && !out.iter().any(|t| t.eq_ignore_ascii_case(tag)) {
+            out.push(tag.to_string());
+        }
+    }
+    out
 }
 
 impl Song {

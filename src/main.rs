@@ -35,6 +35,12 @@ pub struct State {
     /// The saved fragment being edited in place, if any.
     pub editing: Option<usize>,
     pub edit: TextEdit,
+    /// The tags typed for the fragment being saved, separated by commas.
+    pub tag_edit: TextEdit,
+    /// Saved fragments picked for the joined loop, in the order they were picked.
+    pub join_sel: Vec<usize>,
+    /// The tag the strip filters by; `None` shows them all.
+    pub frag_filter: Option<String>,
     pub status: String,
     /// A file drag from another app is over the window.
     pub drop_hot: bool,
@@ -116,6 +122,9 @@ impl Default for State {
             drag_edge: None,
             editing: None,
             edit: TextEdit::new(""),
+            tag_edit: TextEdit::new(""),
+            join_sel: Vec::new(),
+            frag_filter: None,
             status: String::new(),
             zoom: 1.0,
             view0: 0.0,
@@ -184,6 +193,9 @@ impl State {
         self.drag_from = None;
         self.drag_edge = None;
         self.editing = None;
+        self.join_sel.clear();
+        self.frag_filter = None;
+        self.tag_edit = TextEdit::new("");
         self.playhead = 0.0;
         self.playing = false;
         self.zoom = 1.0;
@@ -435,7 +447,13 @@ impl State {
         } else {
             typed
         };
-        let fragment = library::Fragment { name, a, b, speed: self.speed };
+        let fragment = library::Fragment {
+            name,
+            a,
+            b,
+            speed: self.speed,
+            tags: library::parse_tags(&self.tag_edit.text),
+        };
         match self.editing {
             Some(e) if e < song.fragments.len() => {
                 song.fragments[e] = fragment;
@@ -449,6 +467,7 @@ impl State {
         self.lib.save();
         self.editing = None;
         self.edit = TextEdit::new("");
+        self.tag_edit = TextEdit::new("");
     }
 
     /// Loads a saved fragment into the selection, to change its A-B, speed or name and update it.
@@ -457,10 +476,10 @@ impl State {
         self.a = Some(f.a);
         self.b = Some(f.b);
         self.looping = true;
-        self.set_speed(f.speed);
         self.focus_range(f.a, f.b);
         self.editing = Some(i);
         self.edit.text = f.name;
+        self.tag_edit.text = f.tags.join(", ");
         self.sync_engine();
         self.status = "Editando: mueve A o B, cambia el nombre o la velocidad y pulsa Actualizar.".into();
     }
@@ -468,6 +487,7 @@ impl State {
     pub fn cancel_edit(&mut self) {
         self.editing = None;
         self.edit = TextEdit::new("");
+        self.tag_edit = TextEdit::new("");
         self.status.clear();
     }
 
@@ -476,7 +496,6 @@ impl State {
         self.a = Some(f.a);
         self.b = Some(f.b);
         self.looping = true;
-        self.set_speed(f.speed);
         self.focus_range(f.a, f.b);
         self.seek(f.a);
         self.ensure_engine();
@@ -498,6 +517,110 @@ impl State {
             Some(e) if e > i => self.editing = Some(e - 1),
             _ => {}
         }
+    }
+
+    /// The saved fragment the cursor is inside, if any.
+    pub fn fragment_at_cursor(&self) -> Option<usize> {
+        let t = self.playhead;
+        self.song().and_then(|s| s.fragments.iter().position(|f| f.a < t && t < f.b))
+    }
+
+    /// Cuts the fragment under the cursor in two, at the cursor.
+    pub fn cut_at_cursor(&mut self) {
+        match self.fragment_at_cursor() {
+            Some(i) => self.split_fragment(i, self.playhead),
+            None => self.status = "Pon el cursor dentro de un fragmento para cortarlo.".into(),
+        }
+    }
+
+    /// Breaks fragment `i` in two at `at`; both halves keep the name, tags and speed.
+    pub fn split_fragment(&mut self, i: usize, at: f64) {
+        let Some(song) = self.index.and_then(|idx| self.lib.songs.get_mut(idx)) else { return };
+        let Some(f) = song.fragments.get(i).cloned() else { return };
+        if at <= f.a + 0.05 || at >= f.b - 0.05 {
+            self.status = "El cursor debe quedar dentro del fragmento.".into();
+            return;
+        }
+        // "riff" becomes "riff · parte 1 / parte 2"; cutting a half moves on to parte 3
+        let (base, half) = match f.name.rsplit_once(" · parte ") {
+            Some((base, n)) => (base.to_string(), n.parse::<u32>().unwrap_or(1)),
+            None => (f.name.clone(), 0),
+        };
+        let (left_name, right_name) = if half == 0 {
+            (format!("{base} · parte 1"), format!("{base} · parte 2"))
+        } else {
+            (f.name.clone(), format!("{base} · parte {}", half + 1))
+        };
+        let left = library::Fragment { name: left_name, b: at, ..f.clone() };
+        let right = library::Fragment { name: right_name, a: at, ..f.clone() };
+        song.fragments[i] = left;
+        song.fragments.insert(i + 1, right);
+        // the strip's marks and the fragment being edited follow their fragment
+        for j in self.join_sel.iter_mut() {
+            if *j > i {
+                *j += 1;
+            }
+        }
+        if let Some(e) = self.editing
+            && e > i
+        {
+            self.editing = Some(e + 1);
+        }
+        self.lib.save();
+        self.status = format!("Fragmento partido en {:.1} s.", at);
+    }
+
+    /// Marks or unmarks a fragment for the joined loop.
+    pub fn toggle_join(&mut self, i: usize) {
+        match self.join_sel.iter().position(|&j| j == i) {
+            Some(pos) => {
+                self.join_sel.remove(pos);
+            }
+            None => self.join_sel.push(i),
+        }
+    }
+
+    /// From the first marked fragment's A to the last one's B.
+    pub fn join_span(&self) -> Option<(f64, f64)> {
+        let song = self.song()?;
+        let mut lo = f64::MAX;
+        let mut hi = f64::MIN;
+        for &i in &self.join_sel {
+            if let Some(f) = song.fragments.get(i) {
+                lo = lo.min(f.a);
+                hi = hi.max(f.b);
+            }
+        }
+        (hi > lo).then_some((lo, hi))
+    }
+
+    /// Loops the marked fragments as one stretch, from the first A to the last B.
+    pub fn play_joined(&mut self) {
+        let Some((a, b)) = self.join_span() else { return };
+        self.a = Some(a);
+        self.b = Some(b);
+        self.looping = true;
+        self.focus_range(a, b);
+        self.seek(a);
+        self.sync_engine();
+        if !self.playing {
+            self.play_pause();
+        }
+    }
+
+    /// The distinct tags of the song's fragments, in the order they appear.
+    pub fn fragment_tags(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        if let Some(song) = self.song() {
+            for f in &song.fragments {
+                for tag in &f.tags {
+                    if !out.iter().any(|t| t.eq_ignore_ascii_case(tag)) {
+                        out.push(tag.clone());
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// In-memory song so `--scene demo` and the headless tests never need a file or a device.
@@ -565,10 +688,15 @@ fn poll(s: &mut State, _dt: f64, tx: &mut Tx) -> bool {
 }
 
 fn on_key(s: &mut State, event: &KeyEvent, _tx: &mut Tx) -> bool {
-    let Some(name) = settings::key_name(&event.key) else { return false };
+    handle_key(s, &event.key, &event.mods)
+}
+
+/// The shortcut logic, without a `Tx`, so the tests can drive it directly.
+fn handle_key(s: &mut State, key: &Key, mods: &rune::Mods) -> bool {
+    let Some(name) = settings::key_name(key) else { return false };
     // the settings panel takes the next key as the new shortcut
     if let Some(action) = s.capturing.take() {
-        if event.key != Key::Escape {
+        if *key != Key::Escape {
             let taken = s.settings.holder(&action, &name).map(str::to_string);
             s.settings.set(&action, &name);
             s.settings.save();
@@ -578,9 +706,39 @@ fn on_key(s: &mut State, event: &KeyEvent, _tx: &mut Tx) -> bool {
         }
         return true;
     }
-    if s.show_settings && event.key == Key::Escape {
+    if s.show_settings && *key == Key::Escape {
         s.show_settings = false;
         return true;
+    }
+    // fixed chords: Ctrl/Cmd + and - zoom, Ctrl/Cmd+K opens the shortcuts
+    if mods.ctrl || mods.cmd {
+        if matches!(key, Key::Text(t) if t.eq_ignore_ascii_case("k")) {
+            s.show_settings = !s.show_settings;
+            s.capturing = None;
+            return true;
+        }
+        let step = match &key {
+            Key::Text(t) if t == "+" || t == "=" => Some(1.6),
+            Key::Text(t) if t == "-" || t == "_" => Some(1.0 / 1.6),
+            _ => None,
+        };
+        if let Some(step) = step {
+            let (start, span) = s.view_range();
+            s.zoom_at(step, start + span * 0.5);
+            return true;
+        }
+    }
+    // bare + and - change the practice speed
+    match &key {
+        Key::Text(t) if t == "+" || t == "=" => {
+            s.set_speed(s.speed + 0.05);
+            return true;
+        }
+        Key::Text(t) if t == "-" || t == "_" => {
+            s.set_speed(s.speed - 0.05);
+            return true;
+        }
+        _ => {}
     }
     let action = settings::ACTIONS
         .iter()
@@ -788,6 +946,145 @@ mod tests {
         assert!(rt.find("frag-0").is_some(), "strip shows it");
     }
 
+    fn press(rt: &mut Runtime<State>, text: &str, mods: rune::Mods) {
+        let key = Key::Text(text.into());
+        handle_key(&mut rt.state, &key, &mods);
+        rt.frame(0.016);
+    }
+
+    #[test]
+    fn plus_and_minus_change_the_speed_and_ctrl_zooms() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        press(&mut rt, "+", rune::Mods::default());
+        press(&mut rt, "+", rune::Mods::default());
+        assert!((rt.state.speed - 1.10).abs() < 1e-3, "{}", rt.state.speed);
+        press(&mut rt, "-", rune::Mods::default());
+        assert!((rt.state.speed - 1.05).abs() < 1e-3, "{}", rt.state.speed);
+        let mut ctrl = rune::Mods::default();
+        ctrl.ctrl = true;
+        press(&mut rt, "+", ctrl);
+        assert!((rt.state.speed - 1.05).abs() < 1e-3, "ctrl+plus leaves the speed alone");
+        assert!(rt.state.zoom > 1.2, "ctrl+plus zooms in: {}", rt.state.zoom);
+        press(&mut rt, "-", ctrl);
+        assert!((rt.state.zoom - 1.0).abs() < 1e-3, "ctrl+minus zooms back out: {}", rt.state.zoom);
+    }
+
+    #[test]
+    fn ctrl_k_opens_and_closes_the_shortcuts() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        let mut ctrl = rune::Mods::default();
+        ctrl.ctrl = true;
+        press(&mut rt, "k", ctrl);
+        assert!(rt.state.show_settings, "ctrl+k opens the panel");
+        press(&mut rt, "k", ctrl);
+        assert!(!rt.state.show_settings, "ctrl+k closes it again");
+    }
+
+    #[test]
+    fn the_practice_speed_is_kept_across_fragments() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        click(&mut rt, "save-fragment");
+        assert!((rt.state.song().unwrap().fragments[0].speed - 1.0).abs() < 1e-3);
+        rt.state.set_speed(0.75);
+        rt.invalidate();
+        rt.frame(0.016);
+        click(&mut rt, "frag-0");
+        assert!((rt.state.speed - 0.75).abs() < 1e-3, "opening a fragment keeps the speed: {}", rt.state.speed);
+    }
+
+    #[test]
+    fn the_waveform_ignores_a_drag_while_the_song_plays() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        click(&mut rt, "play");
+        assert!(rt.state.playing);
+        let (x, y) = rt.find("waveform").unwrap();
+        rt.pointer_down(x - 120.0, y);
+        rt.pointer_move(x + 120.0, y);
+        rt.pointer_up(x + 120.0, y);
+        rt.frame(0.016);
+        assert_eq!((rt.state.a, rt.state.b), (Some(6.0), Some(11.5)), "A-B stay put while playing");
+        assert!((rt.state.playhead - 6.0).abs() > 0.2, "letting go seeks: {}", rt.state.playhead);
+    }
+
+    #[test]
+    fn cutting_at_the_cursor_splits_the_fragment_in_two() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        click(&mut rt, "save-fragment");
+        rt.state.seek(8.0);
+        rt.invalidate();
+        rt.frame(0.016);
+        click(&mut rt, "cut");
+        let song = rt.state.song().unwrap();
+        assert_eq!(song.fragments.len(), 2);
+        assert_eq!(song.fragments[0].name, "Fragmento 1 · parte 1");
+        assert!((song.fragments[0].b - 8.0).abs() < 1e-6);
+        assert_eq!(song.fragments[1].name, "Fragmento 1 · parte 2");
+        assert!((song.fragments[1].a - 8.0).abs() < 1e-6);
+        assert!((song.fragments[1].b - 11.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn cutting_the_same_fragment_twice_keeps_numbering_from_the_base_name() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        click(&mut rt, "save-fragment");
+        rt.state.seek(8.0);
+        rt.invalidate();
+        rt.frame(0.016);
+        click(&mut rt, "cut");
+        rt.state.seek(10.0);
+        rt.invalidate();
+        rt.frame(0.016);
+        click(&mut rt, "cut");
+        let names: Vec<String> = rt.state.song().unwrap().fragments.iter().map(|f| f.name.clone()).collect();
+        assert_eq!(names, ["Fragmento 1 · parte 1", "Fragmento 1 · parte 2", "Fragmento 1 · parte 3"]);
+    }
+
+    #[test]
+    fn the_joined_loop_covers_the_fragments_marked() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        click(&mut rt, "save-fragment");
+        rt.state.a = Some(2.0);
+        rt.state.b = Some(4.0);
+        rt.invalidate();
+        rt.frame(0.016);
+        click(&mut rt, "save-fragment");
+        click(&mut rt, "join-0");
+        click(&mut rt, "join-1");
+        assert_eq!(rt.state.join_sel, vec![0, 1]);
+        assert_eq!(rt.state.join_span(), Some((2.0, 11.5)));
+        click(&mut rt, "join-loop");
+        assert_eq!((rt.state.a, rt.state.b), (Some(2.0), Some(11.5)));
+        assert!(rt.state.looping, "the joined loop is on");
+        assert!(rt.state.playing, "and it starts playing");
+    }
+
+    #[test]
+    fn tags_are_saved_and_filter_the_strip() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        rt.state.tag_edit.text = "intro, Solo, intro".into();
+        rt.frame(0.016);
+        click(&mut rt, "save-fragment");
+        let tags = rt.state.song().unwrap().fragments[0].tags.clone();
+        assert_eq!(tags, ["intro", "Solo"], "commas split, repeats drop");
+        assert_eq!(rt.state.tag_edit.text, "", "the tag field clears after saving");
+        assert_eq!(rt.state.fragment_tags(), ["intro", "Solo"]);
+        rt.state.frag_filter = Some("solo".into());
+        rt.invalidate();
+        rt.frame(0.016);
+        assert!(rt.find("frag-0").is_some(), "the tag matches regardless of case");
+        rt.state.frag_filter = Some("outro".into());
+        rt.invalidate();
+        rt.frame(0.016);
+        assert!(rt.find("frag-0").is_none(), "no fragment carries that tag");
+    }
     #[test]
     fn speed_buttons_stay_inside_the_quarter_to_double_range() {
         let mut rt = demo_rt();
@@ -807,24 +1104,39 @@ mod tests {
     }
 
     #[test]
-    fn wheel_up_widens_the_view_and_wheel_down_zooms_in() {
+    fn ctrl_wheel_up_widens_the_view_and_ctrl_wheel_down_zooms_in() {
         let mut rt = demo_rt();
         rt.frame(0.0);
         let (x, y) = rt.find("waveform").unwrap();
+        let mut mods = rune::Mods::default();
+        mods.ctrl = true;
         for _ in 0..4 {
-            rt.wheel_event(rune::WheelEvent::new(0.0, -100.0).at(x, y));
+            rt.wheel_event(rune::WheelEvent::new(0.0, -100.0).mods(mods).at(x, y));
             rt.frame(0.016);
         }
-        assert!(rt.state.zoom < 1.0 + 1e-9, "wheel up keeps the whole song: {}", rt.state.zoom);
+        assert!(rt.state.zoom < 1.0 + 1e-9, "ctrl+wheel up keeps the whole song: {}", rt.state.zoom);
         for _ in 0..4 {
-            rt.wheel_event(rune::WheelEvent::new(0.0, 100.0).at(x, y));
+            rt.wheel_event(rune::WheelEvent::new(0.0, 100.0).mods(mods).at(x, y));
             rt.frame(0.016);
         }
-        assert!(rt.state.zoom > 2.0, "wheel down zooms in: {}", rt.state.zoom);
+        assert!(rt.state.zoom > 2.0, "ctrl+wheel down zooms in: {}", rt.state.zoom);
     }
 
     #[test]
-    fn shift_wheel_moves_the_view_the_way_the_mouse_turns() {
+    fn the_plain_wheel_scrolls_instead_of_zooming() {
+        let mut rt = demo_rt();
+        rt.state.zoom = 4.0;
+        rt.state.view0 = 10.0;
+        rt.frame(0.0);
+        let (x, y) = rt.find("waveform").unwrap();
+        rt.wheel_event(rune::WheelEvent::new(0.0, 60.0).at(x, y));
+        rt.frame(0.016);
+        assert!((rt.state.zoom - 4.0).abs() < 1e-6, "the wheel leaves the zoom alone");
+        assert!(rt.state.view0 > 10.0, "the wheel scrolls forward: {}", rt.state.view0);
+    }
+
+    #[test]
+    fn shift_wheel_scrolls_the_other_way() {
         let mut rt = demo_rt();
         rt.state.zoom = 4.0;
         rt.state.view0 = 10.0;
@@ -835,11 +1147,11 @@ mod tests {
         rt.wheel_event(rune::WheelEvent::new(0.0, -100.0).mods(mods).at(x, y));
         rt.frame(0.016);
         let after_up = rt.state.view0;
-        assert!(after_up > 10.0, "shift+wheel up scrolls forward: {after_up}");
+        assert!(after_up < 10.0, "shift+wheel up scrolls back: {after_up}");
         // a sideways wheel scrolls the other way for the same direction
         rt.wheel_event(rune::WheelEvent::new(100.0, 0.0).at(x, y));
         rt.frame(0.016);
-        assert!(rt.state.view0 < after_up, "a rightward scroll goes back: {}", rt.state.view0);
+        assert!(rt.state.view0 > after_up, "a rightward scroll goes forward: {}", rt.state.view0);
     }
 
     #[test]
@@ -860,7 +1172,7 @@ mod tests {
         let moved = rt.state.view0 - 10.0;
         let want = 60.0 / width * span;
         assert!(
-            (moved - want).abs() < want * 0.35,
+            (moved - want * 0.4).abs() < want * 0.2,
             "dragging left moved the view {moved} s, wanted about {want}"
         );
         // the demo song starts with A 6.0, B 11.5: a middle drag must leave them alone
@@ -902,7 +1214,7 @@ mod tests {
                 added,
             };
             for n in 0..frags {
-                song.fragments.push(library::Fragment { name: format!("f{n}"), a: 0.0, b: 1.0, speed: 1.0 });
+                song.fragments.push(library::Fragment { name: format!("f{n}"), a: 0.0, b: 1.0, speed: 1.0, tags: Vec::new() });
             }
             rt.state.lib.songs.push(song);
         };

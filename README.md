@@ -25,22 +25,31 @@ aún no está.
 - **Vista general**, encima de la onda: el mini-mapa de la canción entera con los fragmentos en
   su color y la ventana visible. Arrastra en él para moverte; `−`, el número del zoom y `+`
   acercan o alejan (un clic en el número vuelve a la canción entera).
-- **Rueda** aleja la onda (hacia arriba) y la acerca (hacia abajo); **Mayús+rueda**, la
-  rueda lateral del ratón o el trackpad la desplazan de lado, y **arrastrar con el botón
-  central** mueve la canción bajo la vista, como un mapa. Un clic en un fragmento de la onda
-  acerca a su tramo.
+- **Rueda** desplaza la canción, **Ctrl+rueda** acerca o aleja la onda en el puntero (también
+  `Ctrl+ +` y `Ctrl+ −`), **Mayús+rueda** o la rueda lateral desplazan de lado y **arrastrar
+  con el botón central** mueve la canción bajo la vista, como un mapa. Un clic en un fragmento
+  de la onda acerca a su tramo. Mientras suena, arrastrar sobre la onda no toca A-B: solo mueve
+  el cursor (al soltar, salta ahí).
 - **Transporte**: `⏮` vuelve al inicio del tramo, `-5s` / `+5s` saltan cinco segundos y el
   botón azul reproduce o pausa (al lado lleva el atajo real). **Bucle A-B** repite el tramo.
   `Espacio` reproduce o pausa, `←`/`→` mueven 2 s, `Esc` borra A-B.
 - **Velocidad de práctica** (tono preservado): los chips 0.25 / 0.50 / 0.75 / 0.90 / 1.00 / 1.25× son
-  atajos; `−` / `+` ajusta de 0.05 en 0.05 y **Restablecer 1.00×** vuelve al original.
-- **Guardar fragmento** añade el tramo actual (con su velocidad) a la tira de fragmentos;
-  el `▶` de un fragmento lo carga y reproduce, `✎` lo trae a la selección con su nombre y
-  su velocidad para ajustar A-B y pulsar **Actualizar fragmento**, y la `×` lo borra.
+  atajos; `−` / `+` ajusta de 0.05 en 0.05 y **Restablecer 1.00×** vuelve al original. La velocidad es global:
+  cambiar de canción o abrir un fragmento no la toca.
+- **Guardar fragmento** añade el tramo actual a la tira de fragmentos, con las **etiquetas**
+  que escribas separadas por comas (`intro, solo`). El `▶` de un fragmento lo carga y
+  reproduce, `✎` lo trae a la selección con su nombre, etiquetas y velocidad para ajustar A-B
+  y pulsar **Actualizar fragmento**, `✂` lo **corta** en el punto del cursor (las dos mitades
+  pasan a ser *parte 1* y *parte 2*; una mitad cortada otra vez sigue con *parte 3*…), y la
+  `×` lo borra.
+- **Cortar** en el transporte hace lo mismo con el fragmento que contiene el cursor.
+- **Bucle unido**: marca la casilla de varios fragmentos y pulsa **Bucle unido (N)**: la
+  selección pasa a ir del principio del primero al final del último y se reproduce en bucle.
+- Los chips de la cabecera de **Fragmentos** filtran por etiqueta (**Todas** quita el filtro).
 - **Metrónomo**: clic que suena mientras reproduces, alineado al siguiente pulso de la canción.
   `−`/`+` cambian el tempo (40–240 BPM, un clic en el número vuelve a 120), el compás cicla
   2, 3, 4 y 6 pulsos, y el primer pulso de cada compás suena más agudo.
-- **Atajos…** (abajo a la izquierda) reasigna las teclas y las guarda.
+- **Atajos…** (abajo a la izquierda, o `Ctrl+K`) reasigna las teclas y las guarda.
 
 La biblioteca y los fragmentos se guardan en `%APPDATA%\StemRuner\library.json`; los atajos,
 en `%APPDATA%\StemRuner\settings.json`.

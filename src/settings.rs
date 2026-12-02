@@ -5,13 +5,11 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// Every rebindable action: (id, label, default key).
-pub const ACTIONS: [(&str, &str, &str); 8] = [
+pub const ACTIONS: [(&str, &str, &str); 6] = [
     ("play", "Reproducir / pausa", "Espacio"),
     ("back", "Retroceder 2 s", "←"),
     ("forward", "Avanzar 2 s", "→"),
     ("clear", "Quitar A-B", "Esc"),
-    ("zoom-in", "Acercar la onda", "+"),
-    ("zoom-out", "Alejar la onda", "-"),
     ("metro", "Metrónomo", "M"),
     ("settings", "Abrir los atajos", "K"),
 ];
@@ -119,7 +117,8 @@ mod tests {
         assert_eq!(key_name(&Key::Left).unwrap(), "←");
         let s = Settings::default();
         assert_eq!(s.binding("play"), "Espacio");
-        assert_eq!(s.binding("zoom-in"), "+");
+        assert_eq!(s.binding("metro"), "M");
+        assert_eq!(s.binding("settings"), "K");
     }
 
     #[test]
