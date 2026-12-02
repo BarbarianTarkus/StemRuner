@@ -2332,6 +2332,27 @@ fn separate_panel(s: &State, p: &Pal) -> El {
         s.stems.sep_note.clone()
     };
     let err_note = s.stems.error.clone().unwrap_or_default();
+    let timing = if s.stems.separating {
+        match (s.stems.sep_elapsed(), s.stems.sep_est) {
+            (Some(t), Some(total)) => Some(format!("{} / ~{}", minutes(t), minutes(total))),
+            (Some(t), None) => Some(minutes(t)),
+            _ => None,
+        }
+    } else if s.stems.outputs.is_empty() && err_note.is_empty() {
+        Some(s.stems.estimate(s.duration()).map_or_else(
+            || "Primera vez con este modelo".to_string(),
+            |e| {
+                let runs = if e.runs == 1 {
+                    "1 ejecución".to_string()
+                } else {
+                    format!("{} ejecuciones", e.runs)
+                };
+                format!("≈ {} · {runs}", minutes(e.secs))
+            },
+        ))
+    } else {
+        None
+    };
     let hint = if s.stems.separating {
         "Puedes cerrar y seguir practicando.".to_string()
     } else if !s.stems.outputs.is_empty() {
@@ -2375,7 +2396,7 @@ fn separate_panel(s: &State, p: &Pal) -> El {
     let start = if can_start {
         primary(p, "stems-separate-start", start_label).on_press(|s: &mut State| {
             if let Some(path) = s.song().map(|song| song.path.clone()) {
-                s.stems.separate(&path);
+                s.stems.separate(&path, s.duration());
             }
         })
     } else {
@@ -2523,6 +2544,12 @@ fn separate_panel(s: &State, p: &Pal) -> El {
                                         .font(type_::MONO_CAPTION)
                                         .color(p.muted),
                                 )
+                                .children(timing.map_or_else(Vec::new, |t| {
+                                    vec![text(t)
+                                        .key("stems-estimate")
+                                        .font(type_::MONO_CAPTION)
+                                        .color(p.subtle)]
+                                }))
                                 .children(if err_note.is_empty() {
                                     Vec::new()
                                 } else {

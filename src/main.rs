@@ -1777,9 +1777,17 @@ mod tests {
         rt.state.stems.set_base(base.clone());
         rt.frame(0.0);
         rt.state.stems.env = Some(stems::EnvInfo { variant: "cpu".into(), created: 0 });
+        rt.state.stems.history.push(stems::SepRecord {
+            model: "htdemucs_ft.yaml".into(),
+            device: "CPU".into(),
+            audio_secs: 12.0,
+            wall_secs: 36.0,
+            at: 0,
+        });
         rt.state.stems.show_separate = true;
         rt.frame(0.0);
         assert!(rt.find("model-htdemucs_ft.yaml").is_some());
+        assert!(rt.find("stems-estimate").is_some(), "the timing line is drawn");
         assert!(rt.find("stems-separate-start").is_some());
         click(&mut rt, "stem-filter-2 Stems");
         assert_eq!(rt.state.stems.visible_models().len(), 4);

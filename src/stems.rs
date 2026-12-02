@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rune::Tx;
 use serde::{Deserialize, Serialize};
@@ -132,6 +132,29 @@ pub struct Stems {
     pub sep_stems: Vec<(String, StemState)>,
     pub separating: bool,
     pub outputs: Vec<PathBuf>,
+    /// How long each past separation took: what the estimate is built from.
+    pub history: Vec<SepRecord>,
+    pub sep_est: Option<f64>,
+    sep_started: Option<Instant>,
+    sep_audio: f64,
+    sep_model: String,
+    sep_device: String,
+}
+
+/// One finished separation: enough to know how many wall seconds each audio
+/// second took with this model on this device.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct SepRecord {
+    pub model: String,
+    pub device: String,
+    pub audio_secs: f64,
+    pub wall_secs: f64,
+    pub at: u64,
+}
+
+pub struct Estimate {
+    pub secs: f64,
+    pub runs: usize,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -179,6 +202,12 @@ impl Default for Stems {
             sep_stems: Vec::new(),
             separating: false,
             outputs: Vec::new(),
+            history: Vec::new(),
+            sep_est: None,
+            sep_started: None,
+            sep_audio: 0.0,
+            sep_model: String::new(),
+            sep_device: String::new(),
         };
         s.refresh();
         s
@@ -359,6 +388,7 @@ impl Stems {
 
     pub fn open(&mut self) {
         self.refresh();
+        self.load_history();
         self.hw = hardware(&self.base);
         self.error = None;
         if self.installed() {
@@ -376,6 +406,75 @@ impl Stems {
     pub fn close(&mut self) {
         self.show_install = false;
         self.show_separate = false;
+    }
+
+    fn device_key(&self) -> &'static str {
+        self.gpu().unwrap_or("CPU")
+    }
+
+    fn history_path(&self) -> PathBuf {
+        self.base.join("separations.json")
+    }
+
+    fn load_history(&mut self) {
+        self.history = std::fs::read(self.history_path())
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+    }
+
+    fn save_history(&self) {
+        if let Ok(bytes) = serde_json::to_vec(&self.history) {
+            let _ = std::fs::create_dir_all(&self.base);
+            let _ = std::fs::write(self.history_path(), bytes);
+        }
+    }
+
+    /// How long this song should take with the selected model, from past runs
+    /// on the same device: the median pace so one busy-GPU run does not skew it.
+    pub fn estimate(&self, audio_secs: f64) -> Option<Estimate> {
+        let model = self.model()?;
+        if audio_secs <= 0.0 {
+            return None;
+        }
+        let device = self.device_key();
+        let mut rates: Vec<f64> = self
+            .history
+            .iter()
+            .filter(|r| r.model == model.filename && r.device == device && r.audio_secs > 0.0)
+            .rev()
+            .take(5)
+            .map(|r| r.wall_secs / r.audio_secs)
+            .collect();
+        if rates.is_empty() {
+            return None;
+        }
+        let runs = rates.len();
+        rates.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        Some(Estimate { secs: audio_secs * rates[runs / 2], runs })
+    }
+
+    /// Seconds since the running separation started, for the "elapsed / total" line.
+    pub fn sep_elapsed(&self) -> Option<f64> {
+        self.sep_started.map(|t| t.elapsed().as_secs_f64())
+    }
+
+    fn record_run(&mut self) {
+        let Some(started) = self.sep_started.take() else { return };
+        let wall = started.elapsed().as_secs_f64();
+        if wall <= 0.0 || self.sep_audio <= 0.0 {
+            return;
+        }
+        self.history.push(SepRecord {
+            model: self.sep_model.clone(),
+            device: self.sep_device.clone(),
+            audio_secs: self.sep_audio,
+            wall_secs: wall,
+            at: crate::library::now(),
+        });
+        let keep = self.history.len().saturating_sub(20);
+        self.history.drain(..keep);
+        self.save_history();
     }
 
     pub fn model(&self) -> Option<&Model> {
@@ -512,7 +611,7 @@ impl Stems {
 
     /// Run the separator on `input` with the picked model, writing FLAC stems under
     /// the base folder.
-    pub fn separate(&mut self, input: &Path) {
+    pub fn separate(&mut self, input: &Path, audio_secs: f64) {
         if self.separating {
             return;
         }
@@ -530,6 +629,11 @@ impl Stems {
             .join(model.filename.trim_end_matches(".yaml").trim_end_matches(".onnx").trim_end_matches(".ckpt"));
         self.sep_pct = 0.0;
         self.sep_note = "Preparando el modelo…".into();
+        self.sep_est = self.estimate(audio_secs).map(|e| e.secs);
+        self.sep_audio = audio_secs;
+        self.sep_model = model.filename.clone();
+        self.sep_device = self.device_key().to_string();
+        self.sep_started = Some(Instant::now());
         self.outputs.clear();
         self.sep_stems = model.stems.iter().map(|s| (s.clone(), StemState::Queued)).collect();
         self.separating = true;
@@ -552,6 +656,8 @@ impl Stems {
         if msgs.is_empty() {
             if self.busy || self.separating || self.probing {
                 tx.wake_after(Duration::from_millis(120));
+                // keep drawing while a separation runs so its clock advances
+                return self.separating;
             }
             return false;
         }
@@ -596,6 +702,7 @@ impl Stems {
                     self.sep_stems.iter_mut().for_each(|(_, st)| *st = StemState::Done);
                     self.outputs = outputs;
                     self.separating = false;
+                    self.record_run();
                     done = true;
                 }
                 Msg::Fail(e) => {
@@ -605,6 +712,8 @@ impl Stems {
                     } else {
                         self.error = Some(e);
                     }
+                    self.sep_started = None;
+                    self.sep_est = None;
                     self.busy = false;
                     self.separating = false;
                     self.probing = false;
@@ -1387,8 +1496,53 @@ mod tests {
     }
 
     #[test]
-    fn hardware_parses_comma_decimals_and_the_gpu_name() {
-        let hw = parse_hardware("31,9|4|AMD Radeon RX 9070 XT|371,7\r\n");
+    fn the_estimate_uses_the_median_pace_of_the_same_model_and_device() {
+        let mut s = Stems::default();
+        s.env = Some(EnvInfo { variant: "rocm".into(), created: 0 });
+        let model = s.model().unwrap().filename.clone();
+        let rec = |model: &str, device: &str, audio: f64, wall: f64| SepRecord {
+            model: model.into(),
+            device: device.into(),
+            audio_secs: audio,
+            wall_secs: wall,
+            at: 0,
+        };
+        s.history = vec![
+            rec(&model, "ROCm", 200.0, 200.0),
+            rec(&model, "ROCm", 200.0, 200.0),
+            rec(&model, "ROCm", 200.0, 2000.0),
+            rec(&model, "DirectML", 200.0, 2000.0),
+            rec("model_bs_roformer_ep_317_sdr_12.9755.ckpt", "ROCm", 200.0, 4000.0),
+        ];
+        let e = s.estimate(300.0).expect("there are runs to learn from");
+        assert_eq!(e.runs, 3, "only this model on this device counts");
+        assert!((e.secs - 300.0).abs() < 1.0, "median pace is 1x: {}", e.secs);
+    }
+
+    #[test]
+    fn the_history_survives_a_round_trip() {
+        let dir = std::env::temp_dir().join(format!("stemruner-hist-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut s = Stems::default();
+        s.set_base(dir.clone());
+        s.save_history();
+        s.history.push(SepRecord {
+            model: "htdemucs_6s.yaml".into(),
+            device: "CPU".into(),
+            audio_secs: 12.0,
+            wall_secs: 48.0,
+            at: 7,
+        });
+        s.save_history();
+        s.history.clear();
+        s.load_history();
+        assert_eq!(s.history.len(), 1);
+        assert_eq!(s.history[0].device, "CPU");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hardware_parses_comma_decimals_and_the_gpu_name() {        let hw = parse_hardware("31,9|4|AMD Radeon RX 9070 XT|371,7\r\n");
         assert_eq!(hw.ram_gb, 31.9);
         assert_eq!(hw.vram_gb, 4.0);
         assert_eq!(hw.gpu, "AMD Radeon RX 9070 XT");
