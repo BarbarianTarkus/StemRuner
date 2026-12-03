@@ -882,6 +882,18 @@ impl State {
     }
 }
 
+/// Opens the file's folder in Explorer.
+pub fn reveal(path: &std::path::Path) {
+    let mut cmd = std::process::Command::new("explorer");
+    cmd.arg(path.parent().unwrap_or(path));
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let _ = cmd.spawn();
+}
+
 fn add_files(_s: &mut State, tx: &mut Tx) {
     tx.open_files(
         FileDialogOptions {
@@ -1788,6 +1800,7 @@ mod tests {
         rt.frame(0.0);
         assert!(rt.find("model-htdemucs_ft.yaml").is_some());
         assert!(rt.find("stems-estimate").is_some(), "the timing line is drawn");
+        assert!(rt.find("stems-open").is_some(), "no stems yet: folder button disabled");
         assert!(rt.find("stems-separate-start").is_some());
         click(&mut rt, "stem-filter-2 Stems");
         assert_eq!(rt.state.stems.visible_models().len(), 4);

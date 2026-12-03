@@ -2369,19 +2369,11 @@ fn separate_panel(s: &State, p: &Pal) -> El {
         }
     });
     let open = if s.stems.outputs.is_empty() {
-        outlined(p, "stems-open", "Abrir en reproductor").disabled(true)
+        outlined(p, "stems-open", "Abrir carpeta de stems").disabled(true)
     } else {
-        outlined(p, "stems-open", "Abrir en reproductor").on_press(|s: &mut State| {
-            let pick = s
-                .stems
-                .outputs
-                .iter()
-                .find(|path| path.to_string_lossy().to_lowercase().contains("vocal"))
-                .cloned()
-                .or_else(|| s.stems.outputs.first().cloned());
-            if let Some(path) = pick {
-                s.stems.close();
-                s.add_paths(vec![path]);
+        outlined(p, "stems-open", "Abrir carpeta de stems").on_press(|s: &mut State| {
+            if let Some(path) = s.stems.outputs.first() {
+                crate::reveal(path);
             }
         })
     };
