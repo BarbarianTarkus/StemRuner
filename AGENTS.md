@@ -23,6 +23,8 @@ explicitly requested. The crate is `#![forbid(unsafe_code)]`.
   not create.
 
 ## Finishing a task
-- Whenever a task or feature is completed: commit it, then run `./package.ps1`
+- When a completed task changed project code: commit it, then run `./package.ps1`
   to regenerate release\StemRuner.msix (signed installer; the script bumps the
   version itself). Report the new version in your final message.
+- Documentation and text-only changes (e.g. .md files) are committed but do not
+  need packaging.
