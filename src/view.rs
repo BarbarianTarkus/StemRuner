@@ -2270,6 +2270,7 @@ fn install_panel(s: &State, p: &Pal) -> El {
                 directory: Some(s.stems.base.clone()),
                 file_name: None,
                 filters: Vec::new(),
+                add_to_recent: true,
             };
             tx.open_folder(options, |s: &mut State, result, _tx| match result {
                 Ok(Some(path)) => {
@@ -2386,6 +2387,7 @@ fn install_panel(s: &State, p: &Pal) -> El {
                                         directory: Some(s.stems.base.clone()),
                                         file_name: None,
                                         filters: Vec::new(),
+                                        add_to_recent: true,
                                     };
                                     tx.open_folder(options, |s: &mut State, result, _tx| {
                                         match result {
@@ -2768,6 +2770,7 @@ fn separate_panel(s: &State, p: &Pal) -> El {
                                                             .map(String::from)
                                                             .to_vec(),
                                                     )],
+                                                    add_to_recent: true,
                                                 };
                                                 tx.open_file(options, |s: &mut State, result, _tx| {
                                                     match result {

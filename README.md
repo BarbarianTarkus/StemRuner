@@ -81,5 +81,5 @@ su propio stream solo cuando lo enciendes.
 
 ## Rune pin
 
-Pinned to Rune `dev` revision `8a40d595204b`. Update `rune` and every `[patch.crates-io]`
+Pinned to Rune `dev` revision `dc55e616eab6`. Update `rune` and every `[patch.crates-io]`
 entry together, then run `rune check --pins-only`.

@@ -1246,6 +1246,7 @@ fn add_files(_s: &mut State, tx: &mut Tx) {
             directory: None,
             file_name: None,
             filters: vec![("Audio".into(), vec!["mp3".into(), "flac".into(), "wav".into()])],
+            add_to_recent: true,
         },
         |s: &mut State, result, _tx| match result {
             Ok(Some(paths)) => s.add_paths(paths),
