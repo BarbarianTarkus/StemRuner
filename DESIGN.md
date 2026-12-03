@@ -127,10 +127,10 @@ typography:
 
 ## Layout
 
-One workbench column plus a collapsible **300 px sidebar** on the right (a 44 px rail when
+One workbench column plus a collapsible **280 px sidebar** on the right (a 44 px rail when
 folded). The workbench stacks top-to-bottom: the track header (title, loop badge,
 Normal/Multitrack switch, stemming action), the **track card** that grows to fill the
-window, and the practice dock. The track card is one tonal panel: an overview row (channel
+window, and the practice dock (metronome and speed in one row). The track card is one tonal panel: an overview row (channel
 layout switch or lane reset, fragment legend, zoom, navigation strip, timestamp ruler),
 then the lane rows (one waveform per file channel in Normal, one per stem in Multitrack),
 then the transport bar. Vertical rhythm uses an 8 px base with half- and three-quarter
@@ -144,9 +144,9 @@ spacing:
   md: 12px
   lg: 16px
   xl: 24px
-  sidebar-width: 300px
+  sidebar-width: 280px
   sidebar-rail: 44px
-  lane-height: 48px
+  lane-height: 56px
   dialog-width: 430px
 ```
 
@@ -215,14 +215,14 @@ explicit `-dark` variants, and anything else swaps `.light.` → `.dark.` per Co
   ("1.00×", "120 BPM") are click-to-reset.
 - **Sidebar** — right panel with *Canciones* / *Fragmentos* tabs (counts in the label) and
   a fold control; folded it becomes a 44 px rail with the same two tabs. Songs tab: add
-  button, search, quick filter chips, and dense song rows with a selection tick and a
+  button, search, filter chips (`Todas`, `Con frag.`, `Con stems`, `Sin stems`) and dense song rows with a selection tick and a
   "⋮" menu. Fragments tab: compact save form (name, tags, selection), search, tag chips,
   and dense fragment rows. Selecting rows swaps in a bulk bar ("N seleccionados" + clear +
   the allowed actions); the ⋮ key or a right click opens the row menu.
 - **Fragment row** — sidebar list item, 6 px radius, padding 8 × 6: tick, 3 px accent bar,
   name with tag badges over a mono-caption detail line
   (`0:12.3 – 0:25.0 · 12.7 s · 0.75×`), play and "⋮" icons. Hover: `hover`.
-- **Lane row** — 48 px: a 210 px control strip (color dot, lane name, status, volume
+- **Lane row** — grows to fill the card, 56 px minimum: a 210 px control strip (color dot, lane name, status, volume
   slider, M and S toggles) beside the lane's waveform canvas. Normal lanes are the file's
   real channels (L/R, or six for 5.1); Multitrack lanes are the separated stems.
 - **Text input** — fragment-name and tag fields: `control-track` fill, 8 px radius,
@@ -230,7 +230,7 @@ explicit `-dark` variants, and anything else swaps `.light.` → `.dark.` per Co
 - **Track card** — 10 px radius, clipped; overview row above the lanes with the channel
   layout switch, fragment legend, zoom stepper, a 20 px navigation strip (click/drag to
   scroll the view), and the timestamp ruler. Each lane canvas: 1 px peak columns in
-  `on-surface-secondary`, 0.5 px center line at 30% alpha, fragment bands at 16% alpha
+  the lane color, 0.5 px center line at 30% alpha, fragment bands at 16% alpha
   with a 3 px accent strip, the A-B band (`primary` at 30% alpha, 2 px edges, 6 × 16 px
   handles on the first lane), and a 2 px white playhead.
 - **Dialog** — shortcuts overlay: 55% black scrim, centered 430 px card, 14 px radius,

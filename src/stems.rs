@@ -542,6 +542,14 @@ impl Stems {
     /// Stems already separated for `input`, one per lane, in the usual order
     /// (vocals, drums, bass, other, guitar, piano). With several model folders the
     /// most recently written file of each name wins.
+    /// True when some model already wrote stems for this song; one stat, safe to call while listing.
+    pub fn has_stems(&self, input: &Path) -> bool {
+        input
+            .file_stem()
+            .map(|s| self.base.join("stems").join(s).is_dir())
+            .unwrap_or(false)
+    }
+
     pub fn stem_files(&self, input: &Path) -> Vec<(String, PathBuf)> {
         let Some(song) = input.file_stem().map(|s| s.to_string_lossy().to_string()) else {
             return Vec::new();

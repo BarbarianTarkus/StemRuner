@@ -133,8 +133,8 @@ pub enum Filter {
     #[default]
     All,
     Fragments,
-    Artist,
-    Date,
+    HasStems,
+    NoStems,
 }
 
 /// The two lists the right sidebar shows.
@@ -146,23 +146,23 @@ pub enum SideTab {
 }
 
 impl Filter {
-    pub const ALL: [Self; 4] = [Self::All, Self::Fragments, Self::Artist, Self::Date];
+    pub const ALL: [Self; 4] = [Self::All, Self::Fragments, Self::HasStems, Self::NoStems];
 
     pub fn key(self) -> &'static str {
         match self {
             Self::All => "filter-all",
             Self::Fragments => "filter-fragments",
-            Self::Artist => "filter-artist",
-            Self::Date => "filter-date",
+            Self::HasStems => "filter-stems",
+            Self::NoStems => "filter-no-stems",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
             Self::All => "Todas",
-            Self::Fragments => "Con fragmentos",
-            Self::Artist => "Artista",
-            Self::Date => "Fecha",
+            Self::Fragments => "Con frag.",
+            Self::HasStems => "Con stems",
+            Self::NoStems => "Sin stems",
         }
     }
 }
@@ -249,31 +249,24 @@ impl State {
         self.filter = filter;
     }
 
-    /// Song indexes the sidebar shows, filtered by the query and ordered by the chip.
+    /// Song indexes the sidebar shows, filtered by the search text and the chip.
     pub fn visible(&self) -> Vec<usize> {
         let needle = self.query.text.trim().to_lowercase();
-        let mut out: Vec<usize> = (0..self.lib.songs.len())
+        (0..self.lib.songs.len())
             .filter(|&i| {
                 let song = &self.lib.songs[i];
-                if self.filter == Filter::Fragments && song.fragments.is_empty() {
-                    return false;
-                }
-                needle.is_empty()
-                    || song.name().to_lowercase().contains(&needle)
-                    || song.folder().is_some_and(|f| f.to_lowercase().contains(&needle))
+                let by_chip = match self.filter {
+                    Filter::All => true,
+                    Filter::Fragments => !song.fragments.is_empty(),
+                    Filter::HasStems => self.stems.has_stems(&song.path),
+                    Filter::NoStems => !self.stems.has_stems(&song.path),
+                };
+                by_chip
+                    && (needle.is_empty()
+                        || song.name().to_lowercase().contains(&needle)
+                        || song.folder().is_some_and(|f| f.to_lowercase().contains(&needle)))
             })
-            .collect();
-        match self.filter {
-            Filter::Artist => out.sort_by_key(|&i| {
-                let song = &self.lib.songs[i];
-                (song.folder().unwrap_or_default().to_lowercase(), song.name().to_lowercase())
-            }),
-            Filter::Date => out.sort_by(|&a, &b| {
-                self.lib.songs[b].added.cmp(&self.lib.songs[a].added).then(a.cmp(&b))
-            }),
-            _ => {}
-        }
-        out
+            .collect()
     }
 
     pub fn select(&mut self, i: usize) {
@@ -2102,14 +2095,13 @@ mod tests {
         rt.state.set_filter(Filter::Fragments);
         assert_eq!(rt.state.visible(), vec![1, 3]);
 
-        rt.state.lib.songs[0].added = 50;
-        rt.state.set_filter(Filter::Date);
-        assert_eq!(rt.state.visible(), vec![1, 2, 3, 0]);
+        std::fs::create_dir_all(rt.state.stems.base.join("stems").join("Neal And Jack")).unwrap();
+        rt.state.set_filter(Filter::HasStems);
+        assert_eq!(rt.state.visible(), vec![1]);
 
-        rt.state.set_filter(Filter::Artist);
-        let artists: Vec<String> =
-            rt.state.visible().iter().map(|&i| rt.state.lib.songs[i].folder().unwrap_or_default()).collect();
-        assert_eq!(artists, vec!["", "Beat", "King Crimson", "King Crimson"]);
+        rt.state.set_filter(Filter::NoStems);
+        assert_eq!(rt.state.visible(), vec![0, 2, 3]);
+        std::fs::remove_dir_all(rt.state.stems.base.join("stems")).ok();
     }
 
     fn click(rt: &mut Runtime<State>, key: &str) {
@@ -2285,13 +2277,6 @@ mod tests {
         assert!(rt.state.index.is_none());
         assert!(rt.state.clip.is_none());
         assert!(rt.state.song_menu.is_none());
-    }}
-
-
-
-
-
-
-
-
+    }
+}
 
