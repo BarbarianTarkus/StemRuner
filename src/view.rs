@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use rune::tok::{self, type_};
 use rune::{
-    Cursor, Cx, Color, Drag, El, FileDialogOptions, LineCap, Phase, PointerButton, ScrollSpec,
-    Shape, Tx, WheelEvent,
+    Align, Cursor, Cx, Color, Drag, El, FileDialogOptions, LineCap, Phase, PointerButton, ScrollSpec,
+    Shape, Side, Tx, WheelEvent,
     canvas_with,
     col, el, row, text, text_input,
 };
@@ -87,6 +87,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if s.stems.show_separate {
         root = root.child(separate_panel(s, &p));
+    }
+    if let Some(i) = s.song_menu.filter(|&i| i < s.lib.songs.len()) {
+        root = root.child(song_menu(s, &p, i));
     }
     if s.drop_hot {
         root = root.child(
@@ -264,6 +267,7 @@ fn sidebar(s: &State, p: &Pal) -> El {
                 .border(1.0, if selected { p.accent.alpha(0.55) } else { Color::TRANSPARENT })
                 .hover_fill(p.group)
                 .on_press(move |s: &mut State| s.select(i))
+                .on_secondary_press(move |s: &mut State, _, _| s.song_menu = Some(i))
                 .child(
                     col()
                         .w_full()
@@ -2373,7 +2377,7 @@ fn separate_panel(s: &State, p: &Pal) -> El {
     } else {
         outlined(p, "stems-open", "Abrir carpeta de stems").on_press(|s: &mut State| {
             if let Some(path) = s.stems.outputs.first() {
-                crate::reveal(path);
+                crate::reveal(path, false);
             }
         })
     };
@@ -2585,4 +2589,79 @@ fn separate_panel(s: &State, p: &Pal) -> El {
                         .child(start),
                 ),
         )
+}
+
+/// Right-click menu on a song row: only the library entry, never the files.
+fn song_menu(s: &State, p: &Pal, i: usize) -> El {
+    let song = &s.lib.songs[i];
+    let path = song.path.clone();
+    let stems_dir = s
+        .stems
+        .stem_files(&path)
+        .first()
+        .and_then(|(_, file)| file.parent().map(|d| d.to_path_buf()));
+
+    let mut panel = col()
+        .key("song-menu")
+        .role("menu")
+        .label(song.name())
+        .anchored(format!("song-{i}"), Side::Right, Align::Start, 6.0)
+        .w(248.0)
+        .padding(6.0)
+        .gap(2.0)
+        .radius(10.0)
+        .fill(p.card)
+        .border(1.0, p.line)
+        .child(
+            menuitem(p, "song-menu-remove", "Eliminar de la biblioteca", true)
+                .on_press(move |s: &mut State| s.remove_song(i)),
+        )
+        .child(
+            menuitem(p, "song-menu-reveal", "Abrir canción en el Explorador", true).on_press(
+                move |s: &mut State| {
+                    if let Some(song) = s.lib.songs.get(i) {
+                        crate::reveal(&song.path, true);
+                    }
+                    s.song_menu = None;
+                },
+            ),
+        );
+    panel = match stems_dir {
+        Some(dir) => panel.child(
+            menuitem(p, "song-menu-stems", "Abrir carpeta de stems", true).on_press(
+                move |s: &mut State| {
+                    crate::reveal(&dir, false);
+                    s.song_menu = None;
+                },
+            ),
+        ),
+        None => panel.child(menuitem(p, "song-menu-stems", "Abrir carpeta de stems", false)),
+    };
+
+    el()
+        .key("song-menu-layer")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(Color::BLACK.alpha(0.001))
+        .on_press(|s: &mut State| s.song_menu = None)
+        .child(panel)
+}
+
+fn menuitem(p: &Pal, key: &str, label: &str, enabled: bool) -> El {
+    let color = if enabled { p.text } else { p.subtle };
+    let item = el()
+        .key(key)
+        .role("menuitem")
+        .label(label)
+        .w_full()
+        .px(10.0)
+        .py(7.0)
+        .radius(7.0)
+        .child(text(label).font(type_::BODY).color(color));
+    if enabled {
+        item.hover_fill(p.group)
+    } else {
+        item.disabled(true)
+    }
 }

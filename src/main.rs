@@ -95,6 +95,8 @@ pub struct State {
     pub stem_count: usize,
     pub stems_loading: bool,
     pub stems_rx: Option<Receiver<(String, audio::Clip)>>,
+    /// The song whose right-click menu is open, as a library index.
+    pub song_menu: Option<usize>,
 }
 
 
@@ -183,6 +185,7 @@ impl Default for State {
             stem_count: 0,
             stems_loading: false,
             stems_rx: None,
+            song_menu: None,
         };
         s.gap = s.settings.gap;
         s
@@ -303,6 +306,54 @@ impl State {
         if let Some(i) = last {
             self.select(i);
         }
+    }
+
+    /// Drops the song from the library; the file and its stems stay on disk.
+    pub fn remove_song(&mut self, i: usize) {
+        if i >= self.lib.songs.len() {
+            return;
+        }
+        let selected = self.index == Some(i);
+        self.lib.songs.remove(i);
+        self.lib.save();
+        self.song_menu = None;
+        self.status = "Canción quitada de la biblioteca; el archivo sigue en disco.".into();
+        if selected {
+            if self.lib.songs.is_empty() {
+                self.clear_song();
+            } else {
+                self.select(i.min(self.lib.songs.len() - 1));
+            }
+        } else if self.index.is_some_and(|sel| sel > i) {
+            self.index = self.index.map(|sel| sel - 1);
+        }
+    }
+
+    /// Leaves no song open, e.g. after removing the last one.
+    fn clear_song(&mut self) {
+        self.engine = None;
+        self.engine_song = None;
+        self.engine_multi = false;
+        self.index = None;
+        self.clip = None;
+        self.a = None;
+        self.b = None;
+        self.drag_from = None;
+        self.drag_edge = None;
+        self.editing = None;
+        self.join_sel.clear();
+        self.frag_filter = None;
+        self.playhead = 0.0;
+        self.playing = false;
+        self.zoom = 1.0;
+        self.view0 = 0.0;
+        self.detected_bpm = None;
+        self.user_bpm = false;
+        self.tempo_rx = None;
+        self.lanes.clear();
+        self.stems_rx = None;
+        self.stems_loading = false;
+        self.stem_count = 0;
     }
 
     fn ensure_metro(&mut self) {
@@ -882,10 +933,16 @@ impl State {
     }
 }
 
-/// Opens the file's folder in Explorer.
-pub fn reveal(path: &std::path::Path) {
+/// Opens the file's folder in Explorer, or the file selected in it.
+pub fn reveal(path: &std::path::Path, select: bool) {
     let mut cmd = std::process::Command::new("explorer");
-    cmd.arg(path.parent().unwrap_or(path));
+    if select {
+        cmd.arg(format!("/select,{}", path.display()));
+    } else if path.is_dir() {
+        cmd.arg(path);
+    } else {
+        cmd.arg(path.parent().unwrap_or(path));
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -1009,6 +1066,12 @@ fn handle_key(s: &mut State, key: &Key, mods: &rune::Mods) -> bool {
     if s.stems.show_install || s.stems.show_separate {
         if *key == Key::Escape {
             s.stems.close();
+        }
+        return true;
+    }
+    if s.song_menu.is_some() {
+        if *key == Key::Escape {
+            s.song_menu = None;
         }
         return true;
     }
@@ -1807,7 +1870,34 @@ mod tests {
         assert!(rt.find("model-htdemucs_ft.yaml").is_none(), "filtered out");
         let _ = std::fs::remove_dir_all(base);
     }
-}
+
+    #[test]
+    fn right_click_opens_the_song_menu_and_removal_keeps_the_file() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        let (x, y) = rt.find("song-0").unwrap();
+        rt.secondary_down(x, y);
+        rt.secondary_up(x, y);
+        rt.frame(0.016);
+        assert_eq!(rt.state.song_menu, Some(0));
+        assert!(rt.find("song-menu-remove").is_some());
+        assert!(rt.find("song-menu-reveal").is_some());
+        let (menu_x, _) = rt.find("song-menu").unwrap();
+        assert!(menu_x > 260.0, "the menu opens beside the sidebar, at {menu_x}");
+
+        handle_key(&mut rt.state, &Key::Escape, &rune::Mods::default());
+        rt.frame(0.016);
+        assert!(rt.state.song_menu.is_none(), "escape closes the menu");
+        assert_eq!(rt.state.lib.songs.len(), 1, "the entry survives");
+
+        rt.state.song_menu = Some(0);
+        rt.frame(0.016);
+        click(&mut rt, "song-menu-remove");
+        assert!(rt.state.lib.songs.is_empty(), "only the library entry goes");
+        assert!(rt.state.index.is_none());
+        assert!(rt.state.clip.is_none());
+        assert!(rt.state.song_menu.is_none());
+    }}
 
 
 
