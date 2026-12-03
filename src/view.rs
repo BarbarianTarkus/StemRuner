@@ -11,6 +11,7 @@ use rune::{
 };
 
 use crate::library;
+use crate::SideTab;
 use crate::settings;
 use crate::stems::{self, StemFilter, StemState};
 use crate::{Filter, State};
@@ -77,8 +78,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .accepts_extensions(&["mp3", "flac", "wav"])
         .on_drop_hover(|s: &mut State, over, _| s.drop_hot = over)
         .on_drop_files(|s: &mut State, files, _| s.add_paths(files.to_vec()))
-        .child(sidebar(s, &p))
-        .child(main_col(s, &p, dark));
+        .child(main_col(s, &p, dark))
+        .child(sidebar(s, &p, dark));
     if s.show_settings {
         root = root.child(settings_panel(s, &p));
     }
@@ -90,6 +91,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(i) = s.song_menu.filter(|&i| i < s.lib.songs.len()) {
         root = root.child(song_menu(s, &p, i));
+    }
+    if let Some(i) = s.frag_menu.filter(|&i| s.song().is_some_and(|song| i < song.fragments.len()))
+    {
+        root = root.child(frag_menu(s, &p, i));
     }
     if s.drop_hot {
         root = root.child(
@@ -219,7 +224,441 @@ fn tag_chip(p: &Pal, key: impl Into<String>, label: &str, on: bool) -> El {
         .child(text(label.to_string()).font(type_::SECTION).color(if on { p.text } else { p.muted }))
 }
 
-fn sidebar(s: &State, p: &Pal) -> El {
+/// A two-option switch, e.g. Stereo | 5.1.
+fn seg(p: &Pal, key: impl Into<String>, label: &str, on: bool, enabled: bool) -> El {
+    let color = if on { p.accent } else if enabled { p.muted } else { p.subtle };
+    let button = el()
+        .key(key)
+        .role("button")
+        .label(label.to_string())
+        .px(7.0)
+        .py(2.0)
+        .radius(4.0)
+        .fill(if on { p.accent.alpha(0.18) } else { Color::TRANSPARENT })
+        .hover_fill(p.card)
+        .child(text(label.to_string()).font(type_::SECTION).color(color));
+    if enabled {
+        button
+    } else {
+        button.disabled(true)
+    }
+}
+
+/// The bar that appears over a list once rows are marked.
+fn bulk_bar(p: &Pal, key: &str, label: String, actions: Vec<El>) -> El {
+    row()
+        .key(key)
+        .w_full()
+        .px(8.0)
+        .py(5.0)
+        .gap(4.0)
+        .items_center()
+        .radius(8.0)
+        .fill(p.accent.alpha(0.10))
+        .border(1.0, p.accent.alpha(0.35))
+        .child(text(label).font(type_::MONO_CAPTION).color(p.text))
+        .child(el().grow(1.0))
+        .children(actions)
+}
+
+/// The right sidebar: two tabs of lists, or the thin rail while collapsed.
+fn sidebar(s: &State, p: &Pal, dark: bool) -> El {
+    if !s.sidebar_open {
+        return rail(s, p);
+    }
+    let songs = s.lib.songs.len();
+    let frags = s.song().map_or(0, |song| song.fragments.len());
+    let tab = |which: SideTab, label: String, on: bool| -> El {
+        let key = match which {
+            SideTab::Songs => "side-tab-songs",
+            SideTab::Fragments => "side-tab-fragments",
+        };
+        el()
+            .key(key)
+            .role("tab")
+            .label(label.clone())
+            .px(8.0)
+            .py(3.0)
+            .radius(5.0)
+            .fill(if on { p.text.alpha(0.10) } else { Color::TRANSPARENT })
+            .hover_fill(p.card)
+            .on_press(move |s: &mut State| s.side_tab = which)
+            .child(text(label).font(type_::SECTION).color(if on { p.text } else { p.muted }))
+    };
+    let head = row()
+        .w_full()
+        .px(12.0)
+        .py(8.0)
+        .gap(4.0)
+        .items_center()
+        .child(tab(SideTab::Songs, format!("Canciones {songs}"), s.side_tab == SideTab::Songs))
+        .child(tab(
+            SideTab::Fragments,
+            format!("Fragmentos {frags}"),
+            s.side_tab == SideTab::Fragments,
+        ))
+        .child(el().grow(1.0))
+        .child(
+            icon(p, "sidebar-close", "⟩", "Plegar la barra lateral")
+                .on_press(|s: &mut State| s.sidebar_open = false),
+        );
+    let content = match s.side_tab {
+        SideTab::Songs => songs_tab(s, p),
+        SideTab::Fragments => fragments_tab(s, p, dark),
+    };
+    col()
+        .w(300.0)
+        .h_full()
+        .fill(p.panel)
+        .child(head)
+        .child(el().w_full().h(1.0).fill(p.line))
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .padding(12.0)
+                .child(content),
+        )
+        .child(el().w_full().h(1.0).fill(p.line))
+        .child(
+            row()
+                .key("settings-open")
+                .role("button")
+                .label("Atajos…")
+                .w_full()
+                .px(12.0)
+                .py(7.0)
+                .items_center()
+                .hover_fill(p.group)
+                .on_press(|s: &mut State| {
+                    s.show_settings = !s.show_settings;
+                    s.capturing = None;
+                })
+                .child(text("Atajos…").font(type_::LABEL).color(p.text))
+                .child(el().grow(1.0))
+                .child(keycap(p, "Ctrl+K")),
+        )
+}
+
+/// What the sidebar leaves behind when collapsed: reopen and a tab per list.
+fn rail(s: &State, p: &Pal) -> El {
+    let button = |key: &'static str, glyph: &'static str, label: &'static str, which: SideTab| {
+        let on = s.side_tab == which;
+        el()
+            .key(key)
+            .role("button")
+            .label(label)
+            .w_full()
+            .h(30.0)
+            .center()
+            .radius(6.0)
+            .fill(if on { p.accent.alpha(0.18) } else { Color::TRANSPARENT })
+            .hover_fill(p.group)
+            .on_press(move |s: &mut State| {
+                s.side_tab = which;
+                s.sidebar_open = true;
+            })
+            .child(text(glyph).font(type_::BODY).color(if on { p.accent } else { p.muted }))
+    };
+    col()
+        .w(44.0)
+        .h_full()
+        .px(7.0)
+        .py(10.0)
+        .gap(6.0)
+        .fill(p.panel)
+        .child(
+            icon(p, "sidebar-open", "⟨", "Abrir la barra lateral")
+                .on_press(|s: &mut State| s.sidebar_open = true),
+        )
+        .child(button("rail-songs", "♪", "Canciones", SideTab::Songs))
+        .child(button("rail-fragments", "▤", "Fragmentos", SideTab::Fragments))
+        .child(el().grow(1.0))
+}
+
+/// The Fragments tab: the compact form, search, tags, selection and the list.
+fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
+    let name = text_input(&s.edit, type_::BODY)
+        .key("fragment-name")
+        .label("Nombre del fragmento")
+        .single_line()
+        .grow(1.0)
+        .min_w(0.0)
+        .px(8.0)
+        .py(5.0)
+        .radius(6.0)
+        .fill(p.card)
+        .border(1.0, p.line)
+        .color(p.text)
+        .placeholder("Nuevo fragmento…", p.muted)
+        .on_edit(|s: &mut State| &mut s.edit);
+    let save_label = if s.editing.is_some() { "Actualizar" } else { "Guardar" };
+    let mut save = outlined(p, "save-fragment", save_label)
+        .on_press(|s: &mut State| s.save_fragment());
+    if s.a.is_none() || s.b.is_none() {
+        save = save.disabled(true);
+    }
+    let tags = text_input(&s.tag_edit, type_::BODY)
+        .key("fragment-tags")
+        .label("Etiquetas del fragmento")
+        .single_line()
+        .w_full()
+        .px(8.0)
+        .py(4.0)
+        .radius(6.0)
+        .fill(p.card)
+        .border(1.0, p.line)
+        .color(p.text)
+        .placeholder("Etiquetas: intro, solo", p.muted)
+        .on_edit(|s: &mut State| &mut s.tag_edit);
+    let selection = match (s.a, s.b) {
+        (Some(a), Some(b)) => format!("Selección {} – {}", timecode(a), timecode(b)),
+        _ => "Marca A y B en la onda para guardar".to_string(),
+    };
+
+    let needle = s.frag_query.text.trim().to_lowercase();
+    let shown_tag = s.frag_filter.clone();
+    let items: Vec<El> = s
+        .song()
+        .map(|song| {
+            song.fragments
+                .iter()
+                .enumerate()
+                .filter(|(_, f)| match &shown_tag {
+                    Some(tag) => f.tags.iter().any(|t| t.eq_ignore_ascii_case(tag)),
+                    None => true,
+                })
+                .filter(|(_, f)| {
+                    needle.is_empty()
+                        || f.name.to_lowercase().contains(&needle)
+                        || f.tags.iter().any(|t| t.to_lowercase().contains(&needle))
+                })
+                .map(|(i, f)| fragment_row(s, p, dark, i, f))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let body = if items.is_empty() {
+        text("Aún no hay fragmentos: marca A-B en la onda y guarda uno.")
+            .font(type_::LABEL)
+            .color(p.muted)
+    } else {
+        col().w_full().gap(2.0).children(items)
+    };
+
+    let mut chips = vec![
+        tag_chip(p, "frag-filter-all", "Todas", s.frag_filter.is_none())
+            .on_press(|s: &mut State| s.frag_filter = None),
+    ];
+    for (i, tag) in s.fragment_tags().iter().enumerate() {
+        let tag = tag.clone();
+        let on = s.frag_filter.as_deref() == Some(tag.as_str());
+        chips.push(
+            tag_chip(p, format!("frag-filter-{i}"), &tag, on).on_press(move |s: &mut State| {
+                s.frag_filter = if s.frag_filter.as_deref() == Some(tag.as_str()) {
+                    None
+                } else {
+                    Some(tag.clone())
+                };
+            }),
+        );
+    }
+
+    let mut panel = col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(8.0)
+        .child(row().w_full().gap(4.0).items_center().child(name).child(save))
+        .child(tags)
+        .child(text(selection).font(type_::MONO_CAPTION).color(p.subtle))
+        .child(
+            text_input(&s.frag_query, type_::BODY)
+                .key("frag-search")
+                .label("Filtrar fragmentos")
+                .single_line()
+                .w_full()
+                .px(8.0)
+                .py(4.0)
+                .radius(6.0)
+                .fill(p.card)
+                .placeholder("Filtrar fragmentos…", p.muted)
+                .on_edit(|s: &mut State| &mut s.frag_query),
+        )
+        .child(row().w_full().gap(4.0).flex_wrap().children(chips));
+    if s.join_sel.len() >= 2 {
+        if let Some((a, b)) = s.join_span() {
+            panel = panel.child(
+                outlined(
+                    p,
+                    "join-loop",
+                    &format!(
+                        "Bucle unido ({}) · {}–{}",
+                        s.join_sel.len(),
+                        timecode(a),
+                        timecode(b)
+                    ),
+                )
+                .on_press(|s: &mut State| s.play_joined()),
+            );
+        }
+    }
+    if !s.frag_sel.is_empty() {
+        panel = panel.child(bulk_bar(
+            p,
+            "bulk-frags",
+            format!("{} seleccionados", s.frag_sel.len()),
+            vec![
+                flat(p, "bulk-frags-clear", "Limpiar")
+                    .on_press(|s: &mut State| s.frag_sel.clear()),
+                flat(p, "bulk-frags-remove", "Eliminar")
+                    .on_press(|s: &mut State| s.bulk_remove_fragments()),
+                flat(p, "bulk-frags-merge", "Unir")
+                    .on_press(|s: &mut State| s.bulk_merge_fragments()),
+            ],
+        ));
+    }
+    panel.child(
+        col()
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .gap(2.0)
+            .scroll(ScrollSpec::default())
+            .child(body),
+    )
+}
+
+/// One fragment of the list: play, mark, open its menu.
+fn fragment_row(s: &State, p: &Pal, dark: bool, i: usize, f: &library::Fragment) -> El {
+    let name = f.name.clone();
+    let color = tok::accent(i + 1, dark);
+    let sub = format!(
+        "{} – {} · {:.1} s · {:.2}×",
+        timecode(f.a),
+        timecode(f.b),
+        f.b - f.a,
+        f.speed
+    );
+    let badges: Vec<El> = f
+        .tags
+        .iter()
+        .map(|t| {
+            el().px(6.0)
+                .py(1.0)
+                .radius(4.0)
+                .fill(color.alpha(0.18))
+                .child(text(t.clone()).font(type_::MONO_CAPTION).color(color))
+        })
+        .collect();
+    row()
+        .key(format!("frag-{i}"))
+        .role("button")
+        .label(name.clone())
+        .w_full()
+        .px(8.0)
+        .py(6.0)
+        .gap(8.0)
+        .items_center()
+        .radius(8.0)
+        .fill(if s.editing == Some(i) { color.alpha(0.14) } else { Color::TRANSPARENT })
+        .border(1.0, if s.editing == Some(i) { color.alpha(0.4) } else { Color::TRANSPARENT })
+        .hover_fill(p.group)
+        .on_secondary_press(move |s: &mut State, _, _| s.frag_menu = Some(i))
+        .child(
+            tick(p, format!("frag-pick-{i}"), s.frag_sel.contains(&i), "Seleccionar fragmento")
+                .on_press(move |s: &mut State| s.toggle_frag_sel(i)),
+        )
+        .child(el().w(3.0).h(24.0).radius(1.5).fill(color))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .on_press(move |s: &mut State| s.use_fragment(i))
+                .child(
+                    row()
+                        .gap(6.0)
+                        .items_center()
+                        .child(text(name).font(type_::LABEL).color(p.text).truncate())
+                        .children(badges),
+                )
+                .child(text(sub).font(type_::MONO_CAPTION).color(color.alpha(0.8))),
+        )
+        .child(
+            icon(p, format!("play-{i}"), "▶", "Reproducir fragmento").on_press(move |s: &mut State| {
+                s.use_fragment(i);
+                if !s.playing {
+                    s.play_pause();
+                }
+            }),
+        )
+        .child(
+            icon(p, format!("frag-more-{i}"), "⋮", "Acciones del fragmento")
+                .on_press(move |s: &mut State| s.frag_menu = Some(i)),
+        )
+}
+
+/// ⋮ menu on a fragment row.
+fn frag_menu(s: &State, p: &Pal, i: usize) -> El {
+    let Some(f) = s.song().and_then(|song| song.fragments.get(i)) else { return el() };
+    let cut_at = s.playhead.clamp(f.a + 0.1, f.b - 0.1);
+    let panel = col()
+        .key("frag-menu")
+        .role("menu")
+        .label(f.name.clone())
+        .anchored(format!("frag-more-{i}"), Side::Left, Align::Start, 6.0)
+        .w(220.0)
+        .padding(6.0)
+        .gap(2.0)
+        .radius(10.0)
+        .fill(p.card)
+        .border(1.0, p.line)
+        .child(
+            menuitem(p, "frag-menu-play", "Reproducir", true).on_press(move |s: &mut State| {
+                s.frag_menu = None;
+                s.use_fragment(i);
+            }),
+        )
+        .child(
+            menuitem(p, "frag-menu-edit", "Editar", true).on_press(move |s: &mut State| {
+                s.frag_menu = None;
+                s.edit_fragment(i);
+            }),
+        )
+        .child(
+            menuitem(p, "frag-menu-cut", "Cortar en el cursor", true)
+                .on_press(move |s: &mut State| {
+                    s.frag_menu = None;
+                    s.split_fragment(i, cut_at);
+                }),
+        )
+        .child(
+            menuitem(p, "frag-menu-join", "Incluir en el bucle unido", true)
+                .on_press(move |s: &mut State| {
+                    s.frag_menu = None;
+                    s.toggle_join(i);
+                }),
+        )
+        .child(
+            menuitem(p, "frag-menu-del", "Eliminar", true).on_press(move |s: &mut State| {
+                s.frag_menu = None;
+                s.remove_fragment(i);
+            }),
+        );
+    el()
+        .key("frag-menu-layer")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(Color::BLACK.alpha(0.001))
+        .on_press(|s: &mut State| s.frag_menu = None)
+        .child(panel)
+}
+
+/// The Canciones tab: add, search, filters and the list.
+fn songs_tab(s: &State, p: &Pal) -> El {
     let songs: Vec<El> = s
         .visible()
         .into_iter()
@@ -266,16 +705,25 @@ fn sidebar(s: &State, p: &Pal) -> El {
                 .fill(if selected { p.accent.alpha(0.10) } else { Color::TRANSPARENT })
                 .border(1.0, if selected { p.accent.alpha(0.55) } else { Color::TRANSPARENT })
                 .hover_fill(p.group)
-                .on_press(move |s: &mut State| s.select(i))
                 .on_secondary_press(move |s: &mut State, _, _| s.song_menu = Some(i))
                 .child(
+                    tick(p, format!("song-pick-{i}"), s.song_sel.contains(&i), "Seleccionar canción")
+                        .on_press(move |s: &mut State| s.toggle_song_sel(i)),
+                )
+                .child(
                     col()
-                        .w_full()
+                        .grow(1.0)
+                        .min_w(0.0)
                         .gap(2.0)
+                        .on_press(move |s: &mut State| s.select(i))
                         .child(text(title).font(type_::TITLE).color(p.text).truncate())
                         .child(meta)
                         .child(el().w_full().h(1.0).fill(p.line))
                         .child(foot),
+                )
+                .child(
+                    icon(p, format!("song-more-{i}"), "⋮", "Más acciones de la canción")
+                        .on_press(move |s: &mut State| s.song_menu = Some(i)),
                 )
         })
         .collect();
@@ -297,13 +745,11 @@ fn sidebar(s: &State, p: &Pal) -> El {
         .placeholder("Buscar o filtrar…", p.muted)
         .on_edit(|s: &mut State| &mut s.query);
 
-    col()
-        .w(280.0)
-        .h_full()
-        .padding(16.0)
-        .gap(10.0)
-        .fill(p.panel)
-        .child(text("CANCIONES").font(type_::SECTION).color(p.muted))
+    let mut panel = col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(8.0)
         .child(
             row()
                 .key("add")
@@ -324,48 +770,83 @@ fn sidebar(s: &State, p: &Pal) -> El {
                 .child(text("Añadir canciones…").font(type_::BODY).color(p.text)),
         )
         .child(search)
-        .child(col().w_full().gap(4.0)
-            .child(row().w_full().gap(4.0).children(filters(&[Filter::All, Filter::Fragments], s)))
-            .child(row().w_full().gap(4.0).children(filters(&[Filter::Artist, Filter::Date], s))))
         .child(
             col()
                 .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .gap(2.0)
-                .scroll(ScrollSpec::default())
-                .children(songs),
-        )
-        .child(el().w_full().h(1.0).fill(p.line))
-        .child(
-            row()
-                .key("settings-open")
-                .role("button")
-                .label("Atajos…")
-                .w_full()
-                .py(4.0)
-                .items_center()
-                .hover_fill(p.group)
-                .on_press(|s: &mut State| {
-                    s.show_settings = !s.show_settings;
-                    s.capturing = None;
-                })
-                .child(text("Atajos…").font(type_::LABEL).color(p.text))
-                .child(el().grow(1.0))
-                .child(keycap(p, "Ctrl+K")),
-        )
+                .gap(4.0)
+                .child(row().w_full().gap(4.0).children(filters(&[Filter::All, Filter::Fragments], s)))
+                .child(row().w_full().gap(4.0).children(filters(&[Filter::Artist, Filter::Date], s))),
+        );
+    if !s.song_sel.is_empty() {
+        panel = panel.child(bulk_bar(
+            p,
+            "bulk-songs",
+            format!("{} seleccionadas", s.song_sel.len()),
+            vec![
+                flat(p, "bulk-songs-clear", "Limpiar")
+                    .on_press(|s: &mut State| s.song_sel.clear()),
+                flat(p, "bulk-songs-remove", "Eliminar")
+                    .on_press(|s: &mut State| s.bulk_remove_songs()),
+            ],
+        ));
+    }
+    panel.child(
+        col()
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .gap(2.0)
+            .scroll(ScrollSpec::default())
+            .children(songs),
+    )
 }
 
-fn waveform_block(s: &State, p: &Pal, dark: bool) -> El {
+/// The tracks area: overview, the lane rows of the current mode, and the transport.
+fn tracks(s: &State, p: &Pal, dark: bool) -> El {
+    let lanes: &[crate::Lane] = if s.multi { &s.lanes } else { &s.chans };
+    let prefix = if s.multi { "lane" } else { "chan" };
+    let mut rows = col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default());
+    if lanes.is_empty() {
+        let note = if s.stems_loading {
+            "Cargando stems…"
+        } else {
+            "Sin stems para esta canción"
+        };
+        rows = rows.child(
+            col()
+                .w_full()
+                .h(120.0)
+                .center()
+                .gap(6.0)
+                .child(text(note).font(type_::BODY).color(p.text))
+                .child(
+                    text("Separa los stems y vuelve a este modo.")
+                        .font(type_::LABEL)
+                        .color(p.muted),
+                ),
+        );
+    }
+    for (i, lane) in lanes.iter().enumerate() {
+        if i > 0 {
+            rows = rows.child(el().w_full().h(1.0).fill(p.line));
+        }
+        rows = rows.child(lane_row(s, p, dark, prefix, i, lane));
+    }
     col()
         .w_full()
+        .grow(1.0)
+        .min_h(0.0)
         .radius(10.0)
         .clip_rounded(10.0)
         .fill(p.panel)
         .border(1.0, p.line)
-        .child(navigator(s, p))
+        .child(overview(s, p, dark))
         .child(el().w_full().h(1.0).fill(p.line))
-        .child(waveform(s, p, dark))
+        .child(rows)
         .child(el().w_full().h(1.0).fill(p.line))
         .child(transport(s, p))
 }
@@ -378,6 +859,12 @@ fn lane_color(name: &str) -> Color {
         "Guitar" => c("#34D399"),
         "Piano" => c("#94A3B8"),
         "Other" => c("#FB923C"),
+        "Izquierdo (L)" => c("#38BDF8"),
+        "Derecho (R)" => c("#A78BFA"),
+        "Central (C)" => c("#FBBF24"),
+        "Graves (LFE)" => c("#FB7185"),
+        "Izq. trasero (Ls)" => c("#34D399"),
+        "Der. trasero (Rs)" => c("#FB923C"),
         _ => c("#FBBF24"),
     }
 }
@@ -392,8 +879,15 @@ fn lane_status(lane: &crate::Lane) -> String {
     }
 }
 
-/// A stem's row: name, state, volume and M/S on the left, its wave on the right.
-fn lane_row(s: &State, p: &Pal, dark: bool, i: usize, lane: &crate::Lane) -> El {
+/// A channel or stem row: name, state, volume and M/S on the left, its wave on the right.
+fn lane_row(
+    s: &State,
+    p: &Pal,
+    dark: bool,
+    prefix: &'static str,
+    i: usize,
+    lane: &crate::Lane,
+) -> El {
     let color = lane_color(&lane.name);
     let status_color = if lane.solo {
         p.teal
@@ -405,7 +899,7 @@ fn lane_row(s: &State, p: &Pal, dark: bool, i: usize, lane: &crate::Lane) -> El 
     let track_w = 64.0;
     let level_w = track_w * lane.volume;
     let slider = el()
-        .key(format!("lane-volume-{i}"))
+        .key(format!("{prefix}-volume-{i}"))
         .role("slider")
         .label(format!("Volumen de {}", lane.name))
         .w(track_w)
@@ -470,14 +964,21 @@ fn lane_row(s: &State, p: &Pal, dark: bool, i: usize, lane: &crate::Lane) -> El 
                         .items_center()
                         .child(slider)
                         .child(el().grow(1.0))
-                        .child(toggle(format!("lane-mute-{i}"), "M", lane.muted, true))
-                        .child(toggle(format!("lane-solo-{i}"), "S", lane.solo, false)),
+                        .child(toggle(format!("{prefix}-mute-{i}"), "M", lane.muted, true))
+                        .child(toggle(format!("{prefix}-solo-{i}"), "S", lane.solo, false)),
                 ),
         )
-        .child(lane_wave(s, p, dark, i, lane))
+        .child(lane_wave(s, p, dark, prefix, i, lane))
 }
 
-fn lane_wave(s: &State, p: &Pal, dark: bool, i: usize, lane: &crate::Lane) -> El {
+fn lane_wave(
+    s: &State,
+    p: &Pal,
+    dark: bool,
+    prefix: &'static str,
+    i: usize,
+    lane: &crate::Lane,
+) -> El {
     let bands: Vec<(f64, f64, Color)> = s
         .song()
         .map(|song| {
@@ -489,8 +990,8 @@ fn lane_wave(s: &State, p: &Pal, dark: bool, i: usize, lane: &crate::Lane) -> El
         })
         .unwrap_or_default();
     let clip = &lane.clip;
-    el()
-        .key(format!("lane-wave-{i}"))
+    let mut wave = el()
+        .key(format!("{prefix}-wave-{i}"))
         .role("group")
         .label(format!("Forma de onda de {}", lane.name))
         .grow(1.0)
@@ -509,55 +1010,334 @@ fn lane_wave(s: &State, p: &Pal, dark: bool, i: usize, lane: &crate::Lane) -> El
                 clip.frames(),
                 clip.gain,
                 clip.sample_rate as f64,
+                clip.channels,
+                lane.pick,
             ))
             .w_full()
             .h_full(),
+        );
+    // A/B and the cursor stay grabbable on the first lane, over the same time axis.
+    let (start, span) = s.view_range();
+    if i == 0 && s.wave_w > 0.0 && span > 0.0 {
+        let w = s.wave_w.max(1.0);
+        let span_min = span.max(1e-9);
+        let grab = |key: String, at: f64, edge_b: bool, label: &str| {
+            let x = ((at - start) / span_min) as f32 * w;
+            el()
+                .key(key)
+                .role("slider")
+                .label(label.to_string())
+                .absolute(x - 7.0, 0.0)
+                .w(14.0)
+                .h(48.0)
+                .cursor(Cursor::ResizeEw)
+                .on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| {
+                    if s.playing {
+                        return;
+                    }
+                    let (_, span) = s.view_range();
+                    let w = s.wave_w.max(1.0) as f64;
+                    match d.phase {
+                        Phase::Down => s.drag_from = if edge_b { s.b } else { s.a },
+                        Phase::Move => {
+                            if let Some(from) = s.drag_from {
+                                let p = from + d.dx as f64 / w * span;
+                                if edge_b {
+                                    if let Some(a) = s.a {
+                                        s.b = Some(p.max(a + 0.02));
+                                    }
+                                } else if let Some(b) = s.b {
+                                    s.a = Some(p.clamp(0.0, b - 0.02));
+                                }
+                            }
+                        }
+                        Phase::Up => {
+                            s.drag_from = None;
+                            s.sync_engine();
+                        }
+                    }
+                })
+        };
+        let head_x = ((s.playhead - start) / span_min) as f32 * w;
+        wave = wave.child(
+            el()
+                .key("playhead-handle")
+                .role("slider")
+                .label("Mover el cursor de reproducción")
+                .absolute(head_x - 7.0, 0.0)
+                .w(14.0)
+                .h(48.0)
+                .cursor(Cursor::ResizeEw)
+                .on_drag(|s: &mut State, d: &mut Drag, _tx: &mut Tx| {
+                    let (_, span) = s.view_range();
+                    let w = s.wave_w.max(1.0) as f64;
+                    match d.phase {
+                        Phase::Down => s.drag_from = Some(s.playhead),
+                        Phase::Move => {
+                            if let Some(from) = s.drag_from {
+                                s.seek(from + d.dx as f64 / w * span);
+                            }
+                        }
+                        Phase::Up => s.drag_from = None,
+                    }
+                }),
+        );
+        if let (Some(a), Some(b)) = (s.a, s.b) {
+            wave = wave.child(grab("handle-a".into(), a, false, "Mover el inicio A"));
+            wave = wave.child(grab("handle-b".into(), b, true, "Mover el final B"));
+        }
+    }
+    wave
+}
+
+/// The overview: channel layout on the left, the whole song with its fragments and zoom.
+fn overview(s: &State, p: &Pal, dark: bool) -> El {
+    let d = s.duration();
+    let (start, span) = s.view_range();
+    let peers = s.clip.as_ref().map(|c| c.peaks.clone()).unwrap_or_default();
+    let frags: Vec<(f64, f64, Color, String)> = s
+        .song()
+        .map(|song| {
+            song.fragments
+                .iter()
+                .enumerate()
+                .map(|(i, f)| (f.a, f.b, tok::accent(i + 1, dark), f.name.clone()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let accent = p.accent;
+    let wave = p.subtle;
+    let buckets = peers.len().max(1) as f64;
+    let head_t = s.playhead;
+
+    let mut gutter = col()
+        .w(180.0)
+        .min_w(180.0)
+        .py(1.0)
+        .gap(6.0)
+        .child(text("CANALES · AUDIO").font(type_::SECTION).color(p.muted));
+    if s.multi {
+        gutter = gutter.child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .child(
+                    text("Limpiar S/M")
+                        .font(type_::MONO_CAPTION)
+                        .color(p.subtle),
+                )
+                .child(
+                    el()
+                        .key("clear-lane")
+                        .role("button")
+                        .label("Quitar mute y solo de todos los carriles")
+                        .px(7.0)
+                        .py(2.0)
+                        .radius(4.0)
+                        .fill(p.card)
+                        .border(1.0, p.line)
+                        .hover_fill(p.group)
+                        .on_press(|s: &mut State| s.clear_lane_mix())
+                        .child(text("Limpiar").font(type_::LABEL).color(p.text)),
+                ),
+        );
+    } else {
+        let has_51 = s.clip.as_ref().is_some_and(|c| c.source_channels > 2);
+        let stereo = seg(p, "layout-stereo", "Stereo", !s.layout_51, true)
+            .on_press(|s: &mut State| s.set_layout_51(false));
+        let mut surround = seg(p, "layout-51", "5.1", s.layout_51, has_51);
+        if has_51 {
+            surround = surround.on_press(|s: &mut State| s.set_layout_51(true));
+        }
+        gutter = gutter.child(
+            row()
+                .padding(2.0)
+                .gap(2.0)
+                .radius(6.0)
+                .fill(p.group)
+                .border(1.0, p.line)
+                .child(stereo)
+                .child(surround),
+        );
+    }
+
+    let legend: Vec<El> = frags
+        .iter()
+        .take(6)
+        .map(|(_, _, color, name)| {
+            row()
+                .gap(4.0)
+                .items_center()
+                .child(dot(*color).w(6.0).h(6.0))
+                .child(
+                    text(name.clone())
+                        .font(type_::MONO_CAPTION)
+                        .color(p.muted),
+                )
+        })
+        .collect();
+    let mut legend_row = row().gap(10.0).items_center().children(legend);
+    if frags.is_empty() {
+        legend_row = legend_row.child(
+            text("Marca A-B para guardar un fragmento")
+                .font(type_::MONO_CAPTION)
+                .color(p.subtle),
+        );
+    }
+
+    let zoom = row()
+        .padding(2.0)
+        .gap(2.0)
+        .items_center()
+        .radius(6.0)
+        .fill(p.deep)
+        .border(1.0, Color::WHITE.alpha(0.05))
+        .child(mini(p, "zoom-out", "−", "Alejar la onda").on_press(|s: &mut State| {
+            let (start, span) = s.view_range();
+            s.zoom_at(1.0 / 1.6, start + span * 0.5);
+        }))
+        .child(
+            el()
+                .key("zoom")
+                .role("button")
+                .label("Volver a la canción entera")
+                .px(4.0)
+                .py(2.0)
+                .radius(3.0)
+                .hover_fill(p.card)
+                .on_press(|s: &mut State| s.reset_view())
+                .child(
+                    text(format!("{:.1}×", s.zoom))
+                        .font(type_::MONO_CAPTION)
+                        .color(p.text),
+                ),
+        )
+        .child(mini(p, "zoom-in", "+", "Acercar la onda").on_press(|s: &mut State| {
+            let (start, span) = s.view_range();
+            s.zoom_at(1.6, start + span * 0.5);
+        }));
+
+    let mut nav = el()
+        .w_full()
+        .h(20.0)
+        .radius(5.0)
+        .clip_rounded(5.0)
+        .fill(p.deep)
+        .border(1.0, Color::WHITE.alpha(0.05));
+    if d > 0.0 {
+        let frag_bands: Vec<(f64, f64, Color)> =
+            frags.iter().map(|(a, b, c, _)| (*a, *b, *c)).collect();
+        nav = nav
+            .key("wave-nav")
+            .role("slider")
+            .label("Vista de la onda: arrastra para moverte")
+            .on_drag(|s: &mut State, dr: &mut Drag, _tx: &mut Tx| {
+                let d = s.duration();
+                if d <= 0.0 || dr.w <= 0.0 {
+                    return;
+                }
+                let (start, span) = s.view_range();
+                let at = (dr.x.clamp(0.0, dr.w) as f64 / dr.w as f64) * d;
+                match dr.phase {
+                    Phase::Down => {
+                        let inside = at >= start && at <= start + span;
+                        let off = if inside { at - start } else { span * 0.5 };
+                        s.nav_off = Some(off);
+                        s.goto_view(at, off);
+                    }
+                    Phase::Move => {
+                        if let Some(off) = s.nav_off {
+                            s.goto_view(at, off);
+                        }
+                    }
+                    Phase::Up => s.nav_off = None,
+                }
+            })
+            .child(
+                canvas_with(move |size: [f32; 2], _scale: f32| {
+                    let (w, h) = (size[0], size[1]);
+                    let mut shape = Shape::new();
+                    if w <= 0.0 || h <= 0.0 || d <= 0.0 {
+                        return shape;
+                    }
+                    let mid = h * 0.5;
+                    let cols = w.round().max(1.0) as usize;
+                    for col in 0..cols {
+                        let peak = peers
+                            .get((col as f64 / cols as f64 * buckets) as usize)
+                            .copied()
+                            .unwrap_or(0.0);
+                        let half = (peak * (mid - 2.0)).max(0.5);
+                        let x = col as f32 + 0.5;
+                        shape = shape.line([x, mid - half], [x, mid + half], 1.0, LineCap::Butt, wave);
+                    }
+                    for (fa, fb, color) in &frag_bands {
+                        let x0 = (*fa / d) as f32 * w;
+                        let x1 = (*fb / d) as f32 * w;
+                        shape = shape.fill(vec![[x0, 0.0], [x1, 0.0], [x1, h], [x0, h]], color.alpha(0.35));
+                    }
+                    let x0 = (start / d) as f32 * w;
+                    let x1 = ((start + span) / d) as f32 * w;
+                    shape = shape.rounded_rect([x0, 0.0, (x1 - x0).max(2.0), h], 3.0, accent.alpha(0.18));
+                    shape = shape.line([x0, 0.0], [x0, h], 1.5, LineCap::Butt, accent);
+                    shape = shape.line([x1, 0.0], [x1, h], 1.5, LineCap::Butt, accent.alpha(0.7));
+                    let xh = (head_t / d) as f32 * w;
+                    shape.line([xh, 0.0], [xh, h], 1.0, LineCap::Butt, Color::WHITE.alpha(0.7))
+                })
+                .w_full()
+                .h_full(),
+            );
+    }
+
+    let ruler = row()
+        .w_full()
+        .gap(0.0)
+        .items_center()
+        .child(
+            text(timecode(start))
+                .font(type_::MONO_CAPTION)
+                .color(p.subtle),
+        )
+        .child(el().grow(1.0))
+        .child(
+            text(timecode(start + span * 0.5))
+                .font(type_::MONO_CAPTION)
+                .color(p.subtle),
+        )
+        .child(el().grow(1.0))
+        .child(
+            text(timecode(start + span))
+                .font(type_::MONO_CAPTION)
+                .color(p.subtle),
+        );
+
+    col()
+        .w_full()
+        .px(10.0)
+        .py(7.0)
+        .gap(6.0)
+        .child(
+            row()
+                .w_full()
+                .gap(10.0)
+                .items_center()
+                .child(text("VISTA GENERAL").font(type_::SECTION).color(p.muted))
+                .child(el().grow(1.0))
+                .child(legend_row)
+                .child(zoom),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(10.0)
+                .items_start()
+                .child(gutter)
+                .child(col().grow(1.0).min_w(0.0).gap(3.0).child(nav).child(ruler)),
         )
 }
 
-fn multitrack_block(s: &State, p: &Pal, dark: bool) -> El {
-    let mut rows = col().w_full().max_h(300.0).min_h(0.0).scroll(ScrollSpec::default());
-    if s.lanes.is_empty() {
-        let note = if s.stems_loading {
-            "Cargando stems…"
-        } else {
-            "Sin stems para esta canción"
-        };
-        rows = rows.child(
-            col()
-                .w_full()
-                .h(120.0)
-                .center()
-                .gap(6.0)
-                .child(text(note).font(type_::BODY).color(p.text))
-                .child(
-                    text("Separa los stems y vuelve a este modo.")
-                        .font(type_::LABEL)
-                        .color(p.muted),
-                ),
-        );
-    }
-    for (i, lane) in s.lanes.iter().enumerate() {
-        if i > 0 {
-            rows = rows.child(el().w_full().h(1.0).fill(p.line));
-        }
-        rows = rows.child(lane_row(s, p, dark, i, lane));
-    }
-    col()
-        .w_full()
-        .radius(10.0)
-        .clip_rounded(10.0)
-        .fill(p.panel)
-        .border(1.0, p.line)
-        .child(navigator(s, p))
-        .child(el().w_full().h(1.0).fill(p.line))
-        .child(rows)
-        .child(el().w_full().h(1.0).fill(p.line))
-        .child(transport(s, p))
-}
-
 fn main_col(s: &State, p: &Pal, dark: bool) -> El {
-    let mut root = col().h_full().grow(1.0).min_w(0.0).padding(20.0).gap(12.0);
+    let mut root = col().h_full().grow(1.0).min_w(0.0).padding(12.0).gap(10.0);
     if s.clip.is_none() {
         root = root.child(empty(s, p, dark));
         if !s.status.is_empty() {
@@ -567,14 +1347,8 @@ fn main_col(s: &State, p: &Pal, dark: bool) -> El {
     }
     root = root
         .child(header(s, p, dark))
-        .child(if s.multi {
-            multitrack_block(s, p, dark)
-        } else {
-            waveform_block(s, p, dark)
-        })
-        .child(practice(s, p))
-        .child(save_row(s, p))
-        .child(strip(s, p, dark));
+        .child(tracks(s, p, dark))
+        .child(practice(s, p));
     if !s.status.is_empty() {
         root = root.child(text(s.status.clone()).font(type_::LABEL).color(p.muted));
     }
@@ -691,10 +1465,19 @@ fn header(s: &State, p: &Pal, dark: bool) -> El {
     }
     head = head.child(el().grow(1.0));
     if let (Some(a), Some(b)) = (s.a, s.b) {
+        let badge_color = if s.looping { p.accent } else { p.muted };
         head = head.child(
-            text(format!("A {}   B {}", timecode(a), timecode(b)))
-                .font(type_::MONO_CAPTION)
-                .color(p.muted),
+            row()
+                .px(7.0)
+                .py(2.0)
+                .gap(5.0)
+                .items_center()
+                .child(dot(badge_color))
+                .child(
+                    text(format!("Bucle: {}–{}", timecode(a), timecode(b)))
+                        .font(type_::MONO_CAPTION)
+                        .color(if s.looping { p.text } else { p.muted }),
+                ),
         );
     }
     head = head
@@ -713,19 +1496,7 @@ fn header(s: &State, p: &Pal, dark: bool) -> El {
                 .on_press(|s: &mut State| s.stems.open())
                 .child(text("Separar stems…").font(type_::LABEL).color(p.text)),
         );
-    head.child(
-        row()
-            .px(10.0)
-            .py(5.0)
-            .gap(5.0)
-            .items_center()
-            .radius(7.0)
-            .fill(p.panel)
-            .border(1.0, p.line)
-            .child(text(timecode(s.playhead)).font(type_::MONO_CAPTION).color(p.text))
-            .child(text("/").font(type_::MONO_CAPTION).color(p.subtle))
-            .child(text(timecode(s.duration())).font(type_::MONO_CAPTION).color(p.muted)),
-    )
+    head
 }
 
 fn wave_wheel(s: &mut State, e: WheelEvent, _tx: &mut Tx) -> bool {
@@ -833,6 +1604,8 @@ fn wave_shape(
     frames: usize,
     gain: f32,
     rate: f64,
+    channels: usize,
+    pick: Option<usize>,
 ) -> impl Fn([f32; 2], f32) -> Shape + 'static {
     let (start, span) = s.view_range();
     let (a, b) = (s.a, s.b);
@@ -840,6 +1613,7 @@ fn wave_shape(
     let wave = p.text.alpha(0.65);
     let accent = p.accent;
     let span_min = span.max(1e-9);
+    let ch = channels.max(1);
     move |size: [f32; 2], _scale: f32| {
         let (w, h) = (size[0], size[1]);
         let mut shape = Shape::new();
@@ -872,7 +1646,22 @@ fn wave_shape(
                 let mut peak = 0.0f32;
                 let mut i = f0;
                 while i < f1 {
-                    peak = peak.max(samples[i * 2].abs()).max(samples[i * 2 + 1].abs());
+                    let base = i * ch;
+                    let value = match pick {
+                        Some(channel) => samples
+                            .get(base + channel)
+                            .copied()
+                            .unwrap_or(0.0)
+                            .abs(),
+                        None if ch == 1 => samples.get(base).copied().unwrap_or(0.0).abs(),
+                        None => samples
+                            .get(base)
+                            .copied()
+                            .unwrap_or(0.0)
+                            .abs()
+                            .max(samples.get(base + 1).copied().unwrap_or(0.0).abs()),
+                    };
+                    peak = peak.max(value);
                     i += step;
                 }
                 let half = ((peak * gain).min(1.0) * (mid - 2.0)).max(0.5);
@@ -898,170 +1687,6 @@ fn wave_shape(
     }
 }
 
-fn waveform(s: &State, p: &Pal, dark: bool) -> El {
-    let (start, span) = s.view_range();
-    let (a, b) = (s.a, s.b);
-    let (samples, frames, gain, rate) = match &s.clip {
-        Some(c) => (c.samples.clone(), c.frames(), c.gain, c.sample_rate as f64),
-        None => (Arc::new(Vec::new()), 0, 1.0, 44_100.0),
-    };
-    // saved fragments, the same colours as their cards in the strip below
-    let frags: Vec<(f64, f64, Color, String)> = s
-        .song()
-        .map(|song| {
-            song.fragments
-                .iter()
-                .enumerate()
-                .map(|(i, f)| (f.a, f.b, tok::accent(i + 1, dark), f.name.clone()))
-                .collect()
-        })
-        .unwrap_or_default();
-    let wave_w = s.wave_w;
-    let span_min = span.max(1e-9);
-    let bands: Vec<(f64, f64, Color)> = frags.iter().map(|(a, b, c, _)| (*a, *b, *c)).collect();
-    let build = wave_shape(s, p, bands, samples, frames, gain, rate);
-
-    let mut wave_el = el()
-        .key("waveform")
-        .role("group")
-        .label("Forma de onda: clic para mover el cursor, arrastra para marcar A-B, rueda para acercar")
-        .w_full()
-        .h(165.0)
-        .radius(8.0)
-        .clip_rounded(8.0)
-        .fill(p.card)
-        .on_layout_tx(|s: &mut State, r: [f32; 4], _tx: &mut Tx| s.wave_w = r[2])
-        .on_wheel(wave_wheel)
-        .pointer_buttons([PointerButton::Middle])
-        .on_drag(ab_drag)
-        .child(canvas_with(build).w_full().h_full());
-
-    // the two ends of the selection, as wide, resizable strips that also change the cursor
-    if wave_w > 0.0 && span > 0.0 {
-        let grab = |key: String, at: f64, edge_b: bool, label: &str| {
-            let x = ((at - start) / span_min) as f32 * wave_w;
-            el()
-                .key(key)
-                .role("slider")
-                .label(label.to_string())
-                .absolute(x - 7.0, 0.0)
-                .w(14.0)
-                .h(165.0)
-                .cursor(Cursor::ResizeEw)
-                .on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| {
-                    if s.playing {
-                        return;
-                    }
-                    let (_, span) = s.view_range();
-                    let w = s.wave_w.max(1.0) as f64;
-                    match d.phase {
-                        Phase::Down => s.drag_from = if edge_b { s.b } else { s.a },
-                        Phase::Move => {
-                            if let Some(from) = s.drag_from {
-                                let p = from + d.dx as f64 / w * span;
-                                if edge_b {
-                                    if let Some(a) = s.a {
-                                        s.b = Some(p.max(a + 0.02));
-                                    }
-                                } else if let Some(b) = s.b {
-                                    s.a = Some(p.clamp(0.0, b - 0.02));
-                                }
-                            }
-                        }
-                        Phase::Up => {
-                            s.drag_from = None;
-                            s.sync_engine();
-                        }
-                    }
-                })
-        };
-        // the playing cursor, as a wide strip: the pointer turns into a scrub cursor and drags it
-        let head_x = ((s.playhead - start) / span_min) as f32 * wave_w;
-        wave_el = wave_el.child(
-            el()
-                .key("playhead-handle")
-                .role("slider")
-                .label("Mover el cursor de reproducción")
-                .absolute(head_x - 7.0, 0.0)
-                .w(14.0)
-                .h(165.0)
-                .cursor(Cursor::ResizeEw)
-                .on_drag(|s: &mut State, d: &mut Drag, _tx: &mut Tx| {
-                    let (_, span) = s.view_range();
-                    let w = s.wave_w.max(1.0) as f64;
-                    match d.phase {
-                        Phase::Down => s.drag_from = Some(s.playhead),
-                        Phase::Move => {
-                            if let Some(from) = s.drag_from {
-                                s.seek(from + d.dx as f64 / w * span);
-                            }
-                        }
-                        Phase::Up => s.drag_from = None,
-                    }
-                }),
-        );
-        if let (Some(a), Some(b)) = (a, b) {
-            wave_el = wave_el.child(grab("handle-a".into(), a, false, "Mover el inicio A"));
-            wave_el = wave_el.child(grab("handle-b".into(), b, true, "Mover el final B"));
-        }
-    }
-
-    // a name over each fragment wide enough to carry one
-    if wave_w > 0.0 && span > 0.0 {
-        for (i, (fa, fb, color, name)) in frags.iter().enumerate() {
-            let x0 = ((fa - start) / span_min) as f32 * wave_w;
-            let x1 = ((fb - start) / span_min) as f32 * wave_w;
-            let band_w = x1 - x0;
-            if band_w < 26.0 || x1 < 0.0 || x0 > wave_w {
-                continue;
-            }
-            let label: String = name.chars().take(24).collect();
-            // rough text width, enough to sit the chip in the middle of the band
-            let est = label.chars().count() as f32 * 6.6 + 14.0;
-            let left = x0.max(0.0) + ((band_w - est) * 0.5).max(3.0);
-            wave_el = wave_el.child(
-                el()
-                    .key(format!("wave-label-{i}"))
-                    .absolute(left, 10.0)
-                    .max_w(band_w - 6.0)
-                    .px(7.0)
-                    .py(2.0)
-                    .radius(6.0)
-                    .fill(color.alpha(0.92))
-                    .child(text(label).font(type_::MONO_CAPTION).color(Color::WHITE)),
-            );
-        }
-    }
-    // A and B tags over the edges, and the file's format in a corner
-    if wave_w > 0.0 && span > 0.0 {
-        let tag = |key: &str, label: &str, x: f32| {
-            el()
-                .key(key.to_string())
-                .absolute(x.clamp(2.0, (wave_w - 20.0).max(2.0)), 6.0)
-                .px(4.0)
-                .py(1.0)
-                .radius(3.0)
-                .fill(p.accent)
-                .child(text(label.to_string()).font(type_::SECTION).color(Color::WHITE))
-        };
-        if let (Some(a), Some(b)) = (a, b) {
-            let xa = ((a - start) / span_min) as f32 * wave_w;
-            let xb = ((b - start) / span_min) as f32 * wave_w;
-            wave_el = wave_el.child(tag("marker-a", "A", xa + 4.0));
-            wave_el = wave_el.child(tag("marker-b", "B", xb - 20.0));
-        }
-        if let Some(clip) = &s.clip {
-            let spec = format!("CH 1-2 · {:.1} kHz", clip.sample_rate as f64 / 1000.0);
-            wave_el = wave_el.child(
-                el()
-                    .absolute(9.0, 148.0)
-                    .child(text(spec).font(type_::MONO_CAPTION).color(p.subtle)),
-            );
-        }
-    }
-    wave_el
-}
-
 fn mini(p: &Pal, key: &str, glyph: &str, name: &str) -> El {
     el()
         .key(key.to_string())
@@ -1073,148 +1698,6 @@ fn mini(p: &Pal, key: &str, glyph: &str, name: &str) -> El {
         .radius(3.0)
         .hover_fill(p.card)
         .child(text(glyph.to_string()).font(type_::MONO_CAPTION).color(p.muted))
-}
-
-fn navigator(s: &State, p: &Pal) -> El {
-    let d = s.duration();
-    let (start, span) = s.view_range();
-    let peers = s.clip.as_ref().map(|c| c.peaks.clone()).unwrap_or_default();
-    let frags: Vec<(f64, f64, Color)> = s
-        .song()
-        .map(|song| {
-            song.fragments
-                .iter()
-                .enumerate()
-                .map(|(i, f)| (f.a, f.b, tok::accent(i + 1, true)))
-                .collect()
-        })
-        .unwrap_or_default();
-    let accent = p.accent;
-    let wave = p.subtle;
-    let buckets = peers.len().max(1) as f64;
-    let head_t = s.playhead;
-
-    let zoom = row()
-        .padding(2.0)
-        .gap(2.0)
-        .items_center()
-        .radius(6.0)
-        .fill(p.deep)
-        .border(1.0, Color::WHITE.alpha(0.05))
-        .child(mini(p, "zoom-out", "−", "Alejar la onda").on_press(|s: &mut State| {
-            let (start, span) = s.view_range();
-            s.zoom_at(1.0 / 1.6, start + span * 0.5);
-        }))
-        .child(
-            el()
-                .key("zoom")
-                .role("button")
-                .label("Volver a la canción entera")
-                .px(4.0)
-                .py(2.0)
-                .radius(3.0)
-                .hover_fill(p.card)
-                .on_press(|s: &mut State| s.reset_view())
-                .child(
-                    text(format!("{:.1}×", s.zoom))
-                        .font(type_::MONO_CAPTION)
-                        .color(p.text),
-                ),
-        )
-        .child(mini(p, "zoom-in", "+", "Acercar la onda").on_press(|s: &mut State| {
-            let (start, span) = s.view_range();
-            s.zoom_at(1.6, start + span * 0.5);
-        }));
-
-    let head = row()
-        .w_full()
-        .items_center()
-        .gap(10.0)
-        .child(text("VISTA GENERAL · NAVEGACIÓN").font(type_::SECTION).color(p.muted))
-        .child(el().grow(1.0))
-        .child(zoom)
-        .child(
-            text(format!("{} — {}", timecode(start), timecode(start + span)))
-                .font(type_::MONO_CAPTION)
-                .color(p.muted),
-        );
-
-    let mut body = el()
-        .w_full()
-        .h(26.0)
-        .radius(5.0)
-        .clip_rounded(5.0)
-        .fill(p.deep)
-        .border(1.0, Color::WHITE.alpha(0.05));
-    if d > 0.0 {
-        body = body
-            .key("wave-nav")
-            .role("slider")
-            .label("Vista de la onda: arrastra para moverte")
-            .on_drag(|s: &mut State, dr: &mut Drag, _tx: &mut Tx| {
-                let d = s.duration();
-                if d <= 0.0 || dr.w <= 0.0 {
-                    return;
-                }
-                let (start, span) = s.view_range();
-                let at = (dr.x.clamp(0.0, dr.w) as f64 / dr.w as f64) * d;
-                match dr.phase {
-                    Phase::Down => {
-                        let inside = at >= start && at <= start + span;
-                        let off = if inside { at - start } else { span * 0.5 };
-                        s.nav_off = Some(off);
-                        s.goto_view(at, off);
-                    }
-                    Phase::Move => {
-                        if let Some(off) = s.nav_off {
-                            s.goto_view(at, off);
-                        }
-                    }
-                    Phase::Up => s.nav_off = None,
-                }
-            })
-            .child(
-                canvas_with(move |size: [f32; 2], _scale: f32| {
-                    let (w, h) = (size[0], size[1]);
-                    let mut shape = Shape::new();
-                    if w <= 0.0 || h <= 0.0 || d <= 0.0 {
-                        return shape;
-                    }
-                    let mid = h * 0.5;
-                    let cols = w.round().max(1.0) as usize;
-                    for col in 0..cols {
-                        let peak = peers
-                            .get((col as f64 / cols as f64 * buckets) as usize)
-                            .copied()
-                            .unwrap_or(0.0);
-                        let half = (peak * (mid - 2.0)).max(0.5);
-                        let x = col as f32 + 0.5;
-                        shape = shape.line([x, mid - half], [x, mid + half], 1.0, LineCap::Butt, wave);
-                    }
-                    for (fa, fb, color) in &frags {
-                        let x0 = (*fa / d) as f32 * w;
-                        let x1 = (*fb / d) as f32 * w;
-                        shape = shape.fill(vec![[x0, 0.0], [x1, 0.0], [x1, h], [x0, h]], color.alpha(0.35));
-                    }
-                    let x0 = (start / d) as f32 * w;
-                    let x1 = ((start + span) / d) as f32 * w;
-                    shape = shape.rounded_rect([x0, 0.0, (x1 - x0).max(2.0), h], 3.0, accent.alpha(0.18));
-                    shape = shape.line([x0, 0.0], [x0, h], 1.5, LineCap::Butt, accent);
-                    shape = shape.line([x1, 0.0], [x1, h], 1.5, LineCap::Butt, accent.alpha(0.7));
-                    let xh = (head_t / d) as f32 * w;
-                    shape.line([xh, 0.0], [xh, h], 1.0, LineCap::Butt, Color::WHITE.alpha(0.7))
-                })
-                .w_full()
-                .h_full(),
-            );
-    }
-    col()
-        .w_full()
-        .px(10.0)
-        .py(8.0)
-        .gap(6.0)
-        .child(head)
-        .child(body)
 }
 
 fn ab(p: &Pal, key: &str, label: &'static str, name: &str) -> El {
@@ -1304,24 +1787,23 @@ fn transport(s: &State, p: &Pal) -> El {
                     .color(p.text),
             ),
     ];
-    let mut bar = row()
+    let mut mid = group(p, center);
+    if s.wave_w >= 700.0 {
+        mid = mid.child(keycap(p, &s.settings.binding("play")));
+    }
+    row()
         .w_full()
         .px(10.0)
         .py(8.0)
-        .gap(8.0)
+        .gap(10.0)
         .items_center()
-        .justify_center();
-    if s.wave_w >= 700.0 {
-        bar = bar.child(keycap(p, &s.settings.binding("play")));
-    }
-    for part in center {
-        bar = bar.child(part);
-    }
-    bar = bar.child(el().w(12.0));
-    for part in right {
-        bar = bar.child(part);
-    }
-    bar
+        .child(text(timecode(s.playhead)).font(type_::MONO_CAPTION).color(p.text))
+        .child(text("/").font(type_::MONO_CAPTION).color(p.subtle))
+        .child(text(timecode(s.duration())).font(type_::MONO_CAPTION).color(p.muted))
+        .child(el().grow(1.0))
+        .child(mid)
+        .child(el().grow(1.0))
+        .child(group(p, right))
 }
 
 fn practice(s: &State, p: &Pal) -> El {
@@ -1348,21 +1830,23 @@ fn practice(s: &State, p: &Pal) -> El {
                 )
         })
         .collect();
-    let metro = row()
+    let metro = el()
         .key("metro")
         .role("button")
         .label("Metrónomo")
-        .px(10.0)
-        .py(5.0)
-        .gap(7.0)
-        .items_center()
-        .radius(7.0)
-        .fill(if s.metro_on { p.accent.alpha(0.18) } else { p.card })
-        .border(1.0, if s.metro_on { p.accent.alpha(0.5) } else { p.line })
+        .w(26.0)
+        .h(26.0)
+        .center()
+        .radius(6.0)
+        .fill(if s.metro_on { p.accent.alpha(0.20) } else { p.card })
+        .border(1.0, if s.metro_on { p.accent.alpha(0.55) } else { p.line })
         .hover_fill(p.group)
         .on_press(|s: &mut State| s.toggle_metro())
-        .child(dot(if s.metro_on { p.accent } else { p.muted.alpha(0.6) }))
-        .child(text("Metrónomo").font(type_::LABEL).color(p.text));
+        .child(
+            text("♪")
+                .font(type_::BODY)
+                .color(if s.metro_on { p.accent } else { p.muted }),
+        );
     let beats = el()
         .key("beats")
         .role("button")
@@ -1375,51 +1859,63 @@ fn practice(s: &State, p: &Pal) -> El {
         .hover_fill(p.group)
         .on_press(|s: &mut State| s.cycle_beat())
         .child(text(format!("{}/4", s.beat)).font(type_::BODY).color(p.text));
-
-    let controls = row()
-        .w_full()
-        .gap(8.0)
-        .items_center()
-        .child(metro)
-        .child(group(
-            p,
-            vec![
-                flat(p, "bpm-down", "−").on_press(|s: &mut State| s.set_bpm(s.bpm - 4.0)),
-                flat(p, "bpm", &format!("{:.0} BPM", s.bpm))
-                    .on_press(|s: &mut State| s.set_bpm(120.0)),
-                flat(p, "bpm-up", "+").on_press(|s: &mut State| s.set_bpm(s.bpm + 4.0)),
-            ],
-        ))
-        .child(beats)
-        .child(group(
-            p,
-            vec![
-                flat(p, "gap-down", "−").on_press(|s: &mut State| s.set_gap(s.gap - 0.5)),
-                flat(p, "gap", &format!("{} s", s.gap))
-                    .on_press(|s: &mut State| s.set_gap(0.0)),
-                flat(p, "gap-up", "+").on_press(|s: &mut State| s.set_gap(s.gap + 0.5)),
-            ],
-        ))
-        .child(el().grow(1.0))
-        .child(if s.wave_w >= 780.0 {
-            text("Arrastra sobre la onda o usa A / B para marcar el bucle")
-                .font(type_::MONO_CAPTION)
-                .color(p.subtle)
-        } else {
-            el()
+    let pulse: Vec<El> = (1..=s.beat as usize)
+        .map(|n| {
+            dot(if n == 1 {
+                p.accent
+            } else {
+                p.muted.alpha(0.35)
+            })
+            .w(7.0)
+            .h(7.0)
         })
-        .child(stems_button(s, p));
+        .collect();
 
-    // The detected tempo sits in the roomy title row; the controls row is too tight for it.
+    let metro_block = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(6.0)
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .items_center()
+                .child(text("METRÓNOMO").font(type_::SECTION).color(p.muted))
+                .child(el().grow(1.0))
+                .children(pulse),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .items_center()
+                .child(metro)
+                .child(group(
+                    p,
+                    vec![
+                        flat(p, "bpm-down", "−").on_press(|s: &mut State| s.set_bpm(s.bpm - 4.0)),
+                        flat(p, "bpm", &format!("{:.0} BPM", s.bpm))
+                            .on_press(|s: &mut State| s.set_bpm(120.0)),
+                        flat(p, "bpm-up", "+").on_press(|s: &mut State| s.set_bpm(s.bpm + 4.0)),
+                    ],
+                ))
+                .child(beats)
+                .child(group(
+                    p,
+                    vec![
+                        flat(p, "gap-down", "−").on_press(|s: &mut State| s.set_gap(s.gap - 0.5)),
+                        flat(p, "gap", &format!("{} s", s.gap))
+                            .on_press(|s: &mut State| s.set_gap(0.0)),
+                        flat(p, "gap-up", "+").on_press(|s: &mut State| s.set_gap(s.gap + 0.5)),
+                    ],
+                )),
+        );
+
     let mut head = row()
         .w_full()
         .items_center()
         .gap(8.0)
-        .child(
-            text("VELOCIDAD DE PRÁCTICA (TONO PRESERVADO)")
-                .font(type_::SECTION)
-                .color(p.muted),
-        )
+        .child(text("VELOCIDAD").font(type_::SECTION).color(p.muted))
         .child(el().grow(1.0));
     if let Some(bpm) = s.detected_bpm {
         let on = (s.bpm - bpm).abs() < 0.5;
@@ -1441,14 +1937,10 @@ fn practice(s: &State, p: &Pal) -> El {
             .child(text("Restablecer 1.00×").font(type_::MONO_CAPTION).color(p.accent)),
     );
 
-    col()
-        .w_full()
-        .gap(9.0)
-        .px(10.0)
-        .py(9.0)
-        .radius(10.0)
-        .fill(p.panel)
-        .border(1.0, p.line)
+    let speed_block = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(6.0)
         .child(head)
         .child(
             row()
@@ -1465,10 +1957,21 @@ fn practice(s: &State, p: &Pal) -> El {
                             .on_press(|s: &mut State| s.set_speed(1.0)),
                         flat(p, "faster", "+").on_press(|s: &mut State| s.set_speed(s.speed + 0.05)),
                     ],
-                )),
-        )
-        .child(el().w_full().h(1.0).fill(p.line))
-        .child(controls)
+                ))
+                .child(stems_button(s, p)),
+        );
+
+    row()
+        .w_full()
+        .gap(14.0)
+        .padding(10.0)
+        .items_start()
+        .radius(10.0)
+        .fill(p.panel)
+        .border(1.0, p.line)
+        .child(metro_block)
+        .child(el().w(1.0).h(48.0).fill(p.line))
+        .child(speed_block)
 }
 
 /// The way into phase 2: the install dialog, or the separation picker once ready.
@@ -1492,62 +1995,6 @@ fn stems_button(s: &State, p: &Pal) -> El {
         })
         .child(dot(if ready { p.teal } else { p.muted.alpha(0.6) }))
         .child(text("Stems").font(type_::LABEL).color(p.text))
-}
-
-fn save_row(s: &State, p: &Pal) -> El {
-    let can = s.a.zip(s.b).is_some_and(|(a, b)| b - a > 0.05);
-    let save_label = if s.editing.is_some() { "Actualizar fragmento" } else { "Guardar fragmento" };
-    let field = text_input(&s.edit, type_::BODY)
-        .key("fragment-name")
-        .label("Nombre del fragmento")
-        .single_line()
-        .w(240.0)
-        .px(10.0)
-        .py(8.0)
-        .radius(8.0)
-        .fill(p.card)
-        .border(1.0, p.line)
-        .color(p.text)
-        .placeholder("Nombre del nuevo fragmento.", p.muted)
-        .on_edit(|s: &mut State| &mut s.edit);
-    let save = if can {
-        outlined(p, "save-fragment", &format!("＋  {save_label}"))
-            .on_press(|s: &mut State| s.save_fragment())
-    } else {
-        outlined(p, "save-fragment", &format!("＋  {save_label}")).disabled(true)
-    };
-    let sel = match s.a.zip(s.b) {
-        Some((a, b)) if b - a > 0.05 => {
-            format!("Selección: {} – {}", timecode(a), timecode(b))
-        }
-        _ => "Selección: ninguna".to_string(),
-    };
-    let tag_field = text_input(&s.tag_edit, type_::BODY)
-        .key("fragment-tags")
-        .label("Etiquetas del fragmento")
-        .single_line()
-        .w(180.0)
-        .px(10.0)
-        .py(8.0)
-        .radius(8.0)
-        .fill(p.card)
-        .border(1.0, p.line)
-        .color(p.text)
-        .placeholder("Etiquetas: intro, solo", p.muted)
-        .on_edit(|s: &mut State| &mut s.tag_edit);
-    let mut r = row().w_full().gap(8.0).items_center().child(field).child(tag_field).child(save);
-    if s.editing.is_some() {
-        r = r.child(outlined(p, "cancel-edit", "Cancelar").on_press(|s: &mut State| s.cancel_edit()));
-    }
-    col()
-        .w_full()
-        .gap(7.0)
-        .padding(8.0)
-        .radius(10.0)
-        .fill(p.panel)
-        .border(1.0, p.line)
-        .child(r)
-        .child(text(sel).font(type_::MONO_CAPTION).color(p.subtle))
 }
 
 fn icon(p: &Pal, key: impl Into<String>, glyph: &str, name: &str) -> El {
@@ -1579,192 +2026,6 @@ fn tick(p: &Pal, key: impl Into<String>, on: bool, name: &str) -> El {
         .hover_fill(p.group)
         .press_fill(p.group)
         .child(text(if on { "✓" } else { "" }).font(type_::LABEL).color(Color::WHITE))
-}
-
-fn strip(s: &State, p: &Pal, dark: bool) -> El {
-    let shown = s.frag_filter.clone();
-    let items: Vec<El> = s
-        .song()
-        .map(|song| {
-            song.fragments
-                .iter()
-                .enumerate()
-                .filter(|(_, f)| match &shown {
-                    Some(tag) => f.tags.iter().any(|t| t.eq_ignore_ascii_case(tag)),
-                    None => true,
-                })
-                .map(|(i, f)| {
-                    let name = f.name.clone();
-                    let color = tok::accent(i + 1, dark);
-                    let sub = format!(
-                        "{} – {} · {:.1} s · {:.2}×",
-                        timecode(f.a),
-                        timecode(f.b),
-                        f.b - f.a,
-                        f.speed
-                    );
-                    let badges: Vec<El> = f
-                        .tags
-                        .iter()
-                        .map(|t| {
-                            el().px(6.0)
-                                .py(1.0)
-                                .radius(4.0)
-                                .fill(color.alpha(0.18))
-                                .child(text(t.clone()).font(type_::MONO_CAPTION).color(color))
-                        })
-                        .collect();
-                    let cut_at = s.playhead.clamp(f.a + 0.1, f.b - 0.1);
-                    row()
-                        .key(format!("frag-{i}"))
-                        .role("button")
-                        .label(name.clone())
-                        .w_fit()
-                        .px(12.0)
-                        .py(9.0)
-                        .gap(10.0)
-                        .items_center()
-                        .radius(10.0)
-                        .fill(if s.editing == Some(i) { color.alpha(0.14) } else { p.card })
-                        .border(1.0, color.alpha(0.4))
-                        .hover_fill(color.alpha(0.18))
-                        .on_press(move |s: &mut State| s.use_fragment(i))
-                        .child(
-                            tick(p, format!("join-{i}"), s.join_sel.contains(&i), "Incluir en el bucle unido")
-                                .on_press(move |s: &mut State| s.toggle_join(i)),
-                        )
-                        .child(el().w(4.0).h(26.0).radius(2.0).fill(color))
-                        .child(
-                            col()
-                                .gap(3.0)
-                                .child(
-                                    row()
-                                        .gap(6.0)
-                                        .items_center()
-                                        .child(text(name).font(type_::TITLE).color(p.text))
-                                        .children(badges),
-                                )
-                                .child(text(sub).font(type_::MONO_CAPTION).color(color.alpha(0.8))),
-                        )
-                        .child(icon(p, format!("play-{i}"), "▶", "Reproducir fragmento").on_press(
-                            move |s: &mut State| {
-                                s.use_fragment(i);
-                                if !s.playing {
-                                    s.play_pause();
-                                }
-                            },
-                        ))
-                        .child(
-                            icon(p, format!("cut-{i}"), "✂", "Cortar el fragmento en el cursor")
-                                .on_press(move |s: &mut State| s.split_fragment(i, cut_at)),
-                        )
-                        .child(
-                            icon(p, format!("edit-{i}"), "✎", "Editar fragmento")
-                                .on_press(move |s: &mut State| s.edit_fragment(i)),
-                        )
-                        .child(
-                            icon(p, format!("del-{i}"), "×", "Eliminar fragmento")
-                                .on_press(move |s: &mut State| s.remove_fragment(i)),
-                        )
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-
-    let body = if items.is_empty() {
-        row().child(
-            text(match &s.frag_filter {
-                Some(tag) => format!("Ningún fragmento con la etiqueta \"{tag}\"."),
-                None => "Aún no hay fragmentos: marca A-B en la onda y guarda uno.".to_string(),
-            })
-            .font(type_::LABEL)
-            .color(p.muted),
-        )
-    } else {
-        row().w_full().gap(10.0).items_center().flex_wrap().children(items)
-    };
-
-    let count = s.song().map_or(0, |song| song.fragments.len());
-    let mut head = row()
-        .gap(8.0)
-        .items_center()
-        .child(text("FRAGMENTOS").font(type_::SECTION).color(p.muted))
-        .child(
-            el().px(6.0)
-                .py(2.0)
-                .radius(5.0)
-                .fill(p.card)
-                .border(1.0, p.line)
-                .child(
-                    text(format!("{count} guardados"))
-                        .font(type_::MONO_CAPTION)
-                        .color(p.muted),
-                ),
-        );
-    if let Some((a, b)) = s.join_span()
-        && s.join_sel.len() >= 2
-    {
-        head = head.child(
-            row()
-                .key("join-loop")
-                .role("button")
-                .label("Bucle unido de los fragmentos marcados")
-                .px(9.0)
-                .py(4.0)
-                .gap(6.0)
-                .items_center()
-                .radius(7.0)
-                .fill(p.accent.alpha(0.2))
-                .border(1.0, p.accent.alpha(0.5))
-                .hover_fill(p.accent.alpha(0.28))
-                .on_press(|s: &mut State| s.play_joined())
-                .child(text("▶").font(type_::MONO_CAPTION).color(p.accent))
-                .child(
-                    text(format!(
-                        "Bucle unido ({}) · {}–{}",
-                        s.join_sel.len(),
-                        timecode(a),
-                        timecode(b)
-                    ))
-                    .font(type_::MONO_CAPTION)
-                    .color(p.text),
-                ),
-        );
-    }
-
-    // one chip per tag the song uses, plus the one that clears the filter
-    let mut chips = vec![
-        tag_chip(p, "frag-filter-all", "Todas", s.frag_filter.is_none())
-            .on_press(|s: &mut State| s.frag_filter = None),
-    ];
-    for (i, tag) in s.fragment_tags().iter().enumerate() {
-        let tag = tag.clone();
-        let on = s.frag_filter.as_deref() == Some(tag.as_str());
-        chips.push(
-            tag_chip(p, format!("frag-filter-{i}"), &tag, on).on_press(move |s: &mut State| {
-                s.frag_filter = if s.frag_filter.as_deref() == Some(tag.as_str()) {
-                    None
-                } else {
-                    Some(tag.clone())
-                };
-            }),
-        );
-    }
-
-    col()
-        .w_full()
-        .gap(10.0)
-        .child(
-            row()
-                .w_full()
-                .gap(12.0)
-                .items_center()
-                .justify_between()
-                .flex_wrap()
-                .child(head)
-                .child(row().gap(6.0).items_center().children(chips)),
-        )
-        .child(body)
 }
 
 fn settings_panel(s: &State, p: &Pal) -> El {
@@ -2605,7 +2866,7 @@ fn song_menu(s: &State, p: &Pal, i: usize) -> El {
         .key("song-menu")
         .role("menu")
         .label(song.name())
-        .anchored(format!("song-{i}"), Side::Right, Align::Start, 6.0)
+        .anchored(format!("song-{i}"), Side::Left, Align::Start, 6.0)
         .w(248.0)
         .padding(6.0)
         .gap(2.0)
@@ -2665,3 +2926,6 @@ fn menuitem(p: &Pal, key: &str, label: &str, enabled: bool) -> El {
         item.disabled(true)
     }
 }
+
+
+

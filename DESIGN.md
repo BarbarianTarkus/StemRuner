@@ -8,9 +8,10 @@ description: Dark-first, waveform-centric design system for a desktop practice p
 
 StemRuner is a desktop practice player for musicians: import a song, mark an A-B span on the
 waveform, loop it, change speed without touching pitch, and save the span as a named
-*fragment* of that song. The window is a two-pane utility — a song library sidebar on the
-left, a waveform workbench on the right — with a keyboard-shortcuts dialog as the only
-overlay.
+*fragment* of that song. The window is one waveform workbench with a collapsible library
+sidebar on the right: the tracks and their waveforms take all the vertical room, while
+songs and fragments live in a 300 px panel that folds down to a 44 px rail. The
+keyboard-shortcuts dialog is the only overlay besides contextual menus.
 
 The look is **calm, precise, studio-dark**: a near-neutral chrome where the waveform is the
 hero, chrome recedes, and color is spent almost entirely on meaning. One interaction accent
@@ -126,12 +127,15 @@ typography:
 
 ## Layout
 
-Two panes, no page scrolling: a fixed **250 px sidebar** (library) and a fluid **workbench
-column**. The workbench stacks top-to-bottom: header (song title + loop chip + timecodes),
-the **150 px full-width waveform** (the visual anchor), transport rows, and the fragments
-strip. Vertical rhythm uses an 8 px base with half- and three-quarter steps: row gaps of
-8, strip gaps of 6, song-list gaps of 3, workbench gaps of 12, main padding of 16,
-sidebar padding of 12. The shortcuts dialog is a 430 px centered card over a scrim.
+One workbench column plus a collapsible **300 px sidebar** on the right (a 44 px rail when
+folded). The workbench stacks top-to-bottom: the track header (title, loop badge,
+Normal/Multitrack switch, stemming action), the **track card** that grows to fill the
+window, and the practice dock. The track card is one tonal panel: an overview row (channel
+layout switch or lane reset, fragment legend, zoom, navigation strip, timestamp ruler),
+then the lane rows (one waveform per file channel in Normal, one per stem in Multitrack),
+then the transport bar. Vertical rhythm uses an 8 px base with half- and three-quarter
+steps: row gaps of 8, list gaps of 3, workbench gaps of 10, main padding of 12, sidebar
+padding of 12. The shortcuts dialog is a 430 px centered card over a scrim.
 
 ```yaml
 spacing:
@@ -140,8 +144,9 @@ spacing:
   md: 12px
   lg: 16px
   xl: 24px
-  sidebar-width: 250px
-  waveform-height: 150px
+  sidebar-width: 300px
+  sidebar-rail: 44px
+  lane-height: 48px
   dialog-width: 430px
 ```
 
@@ -208,19 +213,26 @@ explicit `-dark` variants, and anything else swaps `.light.` → `.dark.` per Co
   `primary` fill with white label. Disabled: default fill, no hover, dimmed. Symbol
   variants ("−", "+", "×", "⏮") stay narrow; value chips in a stepper group
   ("1.00×", "120 BPM") are click-to-reset.
-- **Song row** — library list item, 6 px radius, padding 8 × 6, two lines: title (label)
-  over "N fragmentos" / "sin fragmentos" (mono-caption). Selected: `primary` at 18%
-  alpha; hover: `hover`.
-- **Fragment chip** — saved span in the strip: `control-track` fill, 1 px border of the
-  fragment's accent at 55% alpha, 4 × 14 px accent bar (2 px radius) beside the name, a
-  mono-caption sub-line (status-line), and a "×" chip to delete.
-- **Text input** — fragment-name field: `control-track` fill, 8 px radius, padding
-  8 × 4, body type, secondary placeholder.
-- **Waveform card** — 150 px, 10 px radius, clipped; canvas-drawn content: 1 px peak
-  columns in `on-surface-secondary`, 0.5 px center line at 30% alpha, fragment bands at
-  16% alpha with a 3 px accent strip, the A-B band (`primary` at 30% alpha, 2 px edges,
-  6 × 16 px handles), and a 2 px white playhead. Fragment labels float at the top-left
-  of their band when it is ≥ 44 px wide.
+- **Sidebar** — right panel with *Canciones* / *Fragmentos* tabs (counts in the label) and
+  a fold control; folded it becomes a 44 px rail with the same two tabs. Songs tab: add
+  button, search, quick filter chips, and dense song rows with a selection tick and a
+  "⋮" menu. Fragments tab: compact save form (name, tags, selection), search, tag chips,
+  and dense fragment rows. Selecting rows swaps in a bulk bar ("N seleccionados" + clear +
+  the allowed actions); the ⋮ key or a right click opens the row menu.
+- **Fragment row** — sidebar list item, 6 px radius, padding 8 × 6: tick, 3 px accent bar,
+  name with tag badges over a mono-caption detail line
+  (`0:12.3 – 0:25.0 · 12.7 s · 0.75×`), play and "⋮" icons. Hover: `hover`.
+- **Lane row** — 48 px: a 210 px control strip (color dot, lane name, status, volume
+  slider, M and S toggles) beside the lane's waveform canvas. Normal lanes are the file's
+  real channels (L/R, or six for 5.1); Multitrack lanes are the separated stems.
+- **Text input** — fragment-name and tag fields: `control-track` fill, 8 px radius,
+  padding 8 × 4, body type, secondary placeholder.
+- **Track card** — 10 px radius, clipped; overview row above the lanes with the channel
+  layout switch, fragment legend, zoom stepper, a 20 px navigation strip (click/drag to
+  scroll the view), and the timestamp ruler. Each lane canvas: 1 px peak columns in
+  `on-surface-secondary`, 0.5 px center line at 30% alpha, fragment bands at 16% alpha
+  with a 3 px accent strip, the A-B band (`primary` at 30% alpha, 2 px edges, 6 × 16 px
+  handles on the first lane), and a 2 px white playhead.
 - **Dialog** — shortcuts overlay: 55% black scrim, centered 430 px card, 14 px radius,
   `card` fill, 1 px `card-border`, 16 px padding, rows of label + binding chip
   ("Pulsa una tecla…" while capturing), footer right-aligned "Restablecer" + active
@@ -310,7 +322,8 @@ components:
 - Do keep exactly one interaction accent per screen; fragment accents are identity, never
   chrome.
 - Do put every numeric readout in mono-caption with the formats above.
-- Do keep the waveform full-width, uncluttered, and the visual anchor of the window.
+- Do keep the tracks and their waveforms full-width and uncluttered — they are the visual
+  anchor of the window.
 - Do follow the OS appearance; never hardcode a mode.
 - Don't add drop shadows or gradients — hierarchy is tonal (bg → card) plus hairline
   borders.

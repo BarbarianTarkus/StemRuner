@@ -18,13 +18,25 @@ use rune::{AppSpec, FileDialogOptions, Key, KeyEvent, TextEdit, Tx};
 
 use library::Library;
 
-/// A stem decoded for multitrack playback, with its own mute, solo and volume.
+/// A lane of the current mix (a stem, or one channel of the file), with its own
+/// mute, solo and volume.
 pub struct Lane {
     pub name: String,
     pub clip: audio::Clip,
     pub volume: f32,
     pub muted: bool,
     pub solo: bool,
+    /// Play only this channel of `clip`, duplicated to both sides (the L and R lanes).
+    pub pick: Option<usize>,
+    /// Stereo placement: multiplies the left and right outputs.
+    pub pan: [f32; 2],
+}
+
+impl Lane {
+    /// A lane that plays the whole clip, centred.
+    pub fn full(name: String, clip: audio::Clip) -> Self {
+        Self { name, clip, volume: 1.0, muted: false, solo: false, pick: None, pan: [1.0, 1.0] }
+    }
 }
 
 pub struct State {
@@ -55,6 +67,8 @@ pub struct State {
     pub join_sel: Vec<usize>,
     /// The tag the strip filters by; `None` shows them all.
     pub frag_filter: Option<String>,
+    /// Fragment search inside the Fragments tab.
+    pub frag_query: TextEdit,
     pub status: String,
     /// A file drag from another app is over the window.
     pub drop_hot: bool,
@@ -91,6 +105,19 @@ pub struct State {
     /// Multitrack playback: the mode, the decoded lanes, and its lazy loader.
     pub multi: bool,
     pub lanes: Vec<Lane>,
+    /// The Normal mode lanes: one per channel of the open file.
+    pub chans: Vec<Lane>,
+    /// Whether the open engine mixes the channel lanes instead of one stereo voice.
+    pub engine_chan_mix: bool,
+    /// The Normal view mixes the file's real channels instead of its stereo downmix.
+    pub layout_51: bool,
+    /// The right sidebar, its tab, and the rows marked for bulk actions.
+    pub sidebar_open: bool,
+    pub side_tab: SideTab,
+    pub song_sel: Vec<usize>,
+    pub frag_sel: Vec<usize>,
+    /// The fragment whose ⋮ menu is open.
+    pub frag_menu: Option<usize>,
     /// Stems found on disk for the selected song, drawn in the mode switch.
     pub stem_count: usize,
     pub stems_loading: bool,
@@ -108,6 +135,14 @@ pub enum Filter {
     Fragments,
     Artist,
     Date,
+}
+
+/// The two lists the right sidebar shows.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum SideTab {
+    #[default]
+    Songs,
+    Fragments,
 }
 
 impl Filter {
@@ -163,6 +198,7 @@ impl Default for State {
             tag_edit: TextEdit::new(""),
             join_sel: Vec::new(),
             frag_filter: None,
+            frag_query: TextEdit::new(""),
             status: String::new(),
             zoom: 1.0,
             view0: 0.0,
@@ -182,6 +218,14 @@ impl Default for State {
             tempo_rx: None,
             multi: false,
             lanes: Vec::new(),
+            chans: Vec::new(),
+            engine_chan_mix: false,
+            layout_51: false,
+            sidebar_open: true,
+            side_tab: SideTab::Songs,
+            song_sel: Vec::new(),
+            frag_sel: Vec::new(),
+            frag_menu: None,
             stem_count: 0,
             stems_loading: false,
             stems_rx: None,
@@ -239,6 +283,7 @@ impl State {
         self.engine = None;
         self.engine_song = None;
         self.engine_multi = false;
+        self.engine_chan_mix = false;
         self.index = Some(i);
         self.a = None;
         self.b = None;
@@ -271,6 +316,12 @@ impl State {
         }
         // a new song starts with its own lanes, or none until separation
         self.lanes.clear();
+        self.chans.clear();
+        self.layout_51 = self.clip.as_ref().is_some_and(|c| c.source_channels > 2);
+        self.build_chans();
+        self.song_sel.clear();
+        self.frag_sel.clear();
+        self.frag_menu = None;
         self.stems_rx = None;
         self.stems_loading = false;
         self.stem_count = self.stems.stem_files(&path).len();
@@ -334,6 +385,7 @@ impl State {
         self.engine = None;
         self.engine_song = None;
         self.engine_multi = false;
+        self.engine_chan_mix = false;
         self.index = None;
         self.clip = None;
         self.a = None;
@@ -351,6 +403,10 @@ impl State {
         self.user_bpm = false;
         self.tempo_rx = None;
         self.lanes.clear();
+        self.chans.clear();
+        self.song_sel.clear();
+        self.frag_sel.clear();
+        self.frag_menu = None;
         self.stems_rx = None;
         self.stems_loading = false;
         self.stem_count = 0;
@@ -425,6 +481,22 @@ impl State {
             _ => 2,
         };
         self.sync_metro();
+    }
+
+    /// Sets the beats per bar from the pulse dots.
+    pub fn set_beats(&mut self, beats: u32) {
+        self.beat = beats.clamp(2, 6);
+        self.sync_metro();
+    }
+
+    /// Puts every lane of the current mode back at full level with no mute or solo.
+    pub fn clear_lane_mix(&mut self) {
+        for lane in self.active_lanes_mut() {
+            lane.volume = 1.0;
+            lane.muted = false;
+            lane.solo = false;
+        }
+        self.lane_changed();
     }
 
     /// Seconds visible in the waveform.
@@ -579,70 +651,207 @@ impl State {
         self.sync_engine();
     }
 
+    /// Rebuilds the Normal mode lanes from the open clip and the chosen layout.
+    fn build_chans(&mut self) {
+        self.chans.clear();
+        let Some(clip) = self.clip.as_ref() else { return };
+        let (rate, surround) = (clip.sample_rate, clip.source_channels > 2);
+        if surround && self.layout_51 {
+            const NAMES: [&str; 6] = [
+                "Izquierdo (L)",
+                "Derecho (R)",
+                "Central (C)",
+                "Graves (LFE)",
+                "Izq. trasero (Ls)",
+                "Der. trasero (Rs)",
+            ];
+            const PANS: [[f32; 2]; 6] = [
+                [1.0, 0.0],
+                [0.0, 1.0],
+                [0.707, 0.707],
+                [0.5, 0.5],
+                [0.707, 0.0],
+                [0.0, 0.707],
+            ];
+            let (samples, peaks) = (clip.chan_samples.clone(), clip.chan_peaks.clone());
+            for (c, name) in NAMES.iter().enumerate() {
+                let (Some(mono), Some(chan_peaks)) = (samples.get(c), peaks.get(c)) else { continue };
+                self.chans.push(Lane {
+                    name: name.to_string(),
+                    clip: audio::Clip {
+                        samples: mono.clone(),
+                        channels: 1,
+                        source_channels: 1,
+                        sample_rate: rate,
+                        peaks: chan_peaks.clone(),
+                        gain: audio::gain(mono),
+                        chan_peaks: Vec::new(),
+                        chan_samples: Vec::new(),
+                    },
+                    volume: 1.0,
+                    muted: false,
+                    solo: false,
+                    pick: None,
+                    pan: PANS[c],
+                });
+            }
+            return;
+        }
+        let stereo = clip.shared();
+        if clip.source_channels == 1 {
+            self.chans.push(Lane::full("Mono".into(), stereo));
+        } else {
+            // both lanes read the same stereo buffer, one channel each
+            for (c, name) in ["Izquierdo (L)", "Derecho (R)"].into_iter().enumerate() {
+                let pan = if c == 0 { [1.0, 0.0] } else { [0.0, 1.0] };
+                self.chans.push(Lane {
+                    pick: Some(c),
+                    pan,
+                    ..Lane::full(name.to_string(), stereo.shared())
+                });
+            }
+        }
+    }
+
+    /// Shows the file's real channels, or its stereo downmix, in Normal mode.
+    pub fn set_layout_51(&mut self, on: bool) {
+        if self.layout_51 == on {
+            return;
+        }
+        self.layout_51 = on;
+        self.build_chans();
+        self.rebuild_engine();
+    }
+
+    /// The lanes the current mode lets you mix.
+    pub fn active_lanes(&self) -> &[Lane] {
+        if self.multi { &self.lanes } else { &self.chans }
+    }
+
+    fn active_lanes_mut(&mut self) -> &mut Vec<Lane> {
+        if self.multi { &mut self.lanes } else { &mut self.chans }
+    }
+
+    /// True when playback must mix the channel lanes instead of one stereo voice:
+    /// a surround file in its 5.1 layout, or any lane control moved from neutral.
+    pub fn channels_mixed(&self) -> bool {
+        if self.layout_51 && self.clip.as_ref().is_some_and(|c| c.source_channels > 2) {
+            return true;
+        }
+        self.chans.iter().any(|lane| lane.volume < 0.999 || lane.muted || lane.solo)
+    }
+
     /// What each lane plays at, after a solo hides the rest or a mute hides one.
     pub fn lane_gains(&self) -> Vec<f32> {
-        let volumes: Vec<f32> = self.lanes.iter().map(|lane| lane.volume).collect();
-        let mutes: Vec<bool> = self.lanes.iter().map(|lane| lane.muted).collect();
-        let solos: Vec<bool> = self.lanes.iter().map(|lane| lane.solo).collect();
+        Self::gains_of(self.active_lanes())
+    }
+
+    fn gains_of(lanes: &[Lane]) -> Vec<f32> {
+        let volumes: Vec<f32> = lanes.iter().map(|lane| lane.volume).collect();
+        let mutes: Vec<bool> = lanes.iter().map(|lane| lane.muted).collect();
+        let solos: Vec<bool> = lanes.iter().map(|lane| lane.solo).collect();
         audio::mix_gains(&volumes, &mutes, &solos)
     }
 
     /// Levels in voice order: the silent clock first, then each lane.
     fn apply_gains(&mut self) {
-        if let Some(e) = &self.engine {
+        let Some(e) = &self.engine else { return };
+        let gains = if self.engine_multi {
             let mut gains = vec![0.0];
-            gains.extend(self.lane_gains());
-            e.gains(&gains);
+            gains.extend(Self::gains_of(&self.lanes));
+            gains
+        } else if self.engine_chan_mix {
+            let mut gains = vec![0.0];
+            gains.extend(Self::gains_of(&self.chans));
+            gains
+        } else {
+            vec![1.0]
+        };
+        e.gains(&gains);
+    }
+
+    /// A lane control only re-opens the stream when it crosses into (or out of) a mix.
+    fn lane_changed(&mut self) {
+        let mixed = !self.multi_active() && self.channels_mixed();
+        if self.engine.is_some() && self.engine_chan_mix != mixed && !self.engine_multi {
+            self.rebuild_engine();
+        } else {
+            self.apply_gains();
         }
     }
 
     pub fn set_lane_volume(&mut self, i: usize, volume: f32) {
-        if let Some(lane) = self.lanes.get_mut(i) {
+        if let Some(lane) = self.active_lanes_mut().get_mut(i) {
             lane.volume = (volume.clamp(0.0, 1.0) * 20.0).round() / 20.0;
         }
-        self.apply_gains();
+        self.lane_changed();
     }
 
     pub fn toggle_mute(&mut self, i: usize) {
-        if let Some(lane) = self.lanes.get_mut(i) {
+        if let Some(lane) = self.active_lanes_mut().get_mut(i) {
             lane.muted = !lane.muted;
         }
-        self.apply_gains();
+        self.lane_changed();
     }
 
     pub fn toggle_solo(&mut self, i: usize) {
-        if let Some(lane) = self.lanes.get_mut(i) {
+        if let Some(lane) = self.active_lanes_mut().get_mut(i) {
             lane.solo = !lane.solo;
         }
-        self.apply_gains();
+        self.lane_changed();
     }
 
     pub fn ensure_engine(&mut self) {
         let (Some(clip), Some(i)) = (self.clip.as_ref(), self.index) else { return };
+        let (samples, rate) = (clip.samples.clone(), clip.sample_rate);
         let multi = self.multi_active();
-        if self.engine_song == Some(i) && self.engine.is_some() && self.engine_multi == multi {
+        let chans = !multi && self.channels_mixed();
+        if self.engine_song == Some(i)
+            && self.engine.is_some()
+            && self.engine_multi == multi
+            && self.engine_chan_mix == chans
+        {
             return;
         }
-        self.engine = None;
-        self.engine_song = None;
         let voices = if multi {
             // the mix is the clock at zero level: the stems already add up to it
-            let mut voices = vec![(clip.samples.clone(), clip.sample_rate, 0.0)];
-            for (lane, gain) in self.lanes.iter().zip(self.lane_gains()) {
-                voices.push((lane.clip.samples.clone(), lane.clip.sample_rate, gain));
-            }
+            let mut voices = vec![audio::VoiceSpec::stereo(samples, rate, 0.0)];
+            voices.extend(Self::specs(&self.lanes));
+            voices
+        } else if chans {
+            let mut voices = vec![audio::VoiceSpec::stereo(samples, rate, 0.0)];
+            voices.extend(Self::specs(&self.chans));
             voices
         } else {
-            vec![(clip.samples.clone(), clip.sample_rate, 1.0)]
+            vec![audio::VoiceSpec::stereo(samples, rate, 1.0)]
         };
-        match audio::Engine::open_mix(voices, clip.sample_rate, self.speed, self.region()) {
+        self.engine = None;
+        self.engine_song = None;
+        match audio::Engine::open_mix(voices, rate, self.speed, self.region()) {
             Ok(e) => {
                 self.engine = Some(e);
                 self.engine_song = Some(i);
                 self.engine_multi = multi;
+                self.engine_chan_mix = chans;
             }
             Err(err) => self.status = format!("Sin audio: {err}"),
         }
+    }
+
+    fn specs(lanes: &[Lane]) -> Vec<audio::VoiceSpec> {
+        let gains = Self::gains_of(lanes);
+        lanes
+            .iter()
+            .zip(gains)
+            .map(|(lane, gain)| audio::VoiceSpec {
+                samples: lane.clip.samples.clone(),
+                sample_rate: lane.clip.sample_rate,
+                gain,
+                channels: lane.clip.channels,
+                pick: lane.pick,
+                pan: lane.pan,
+            })
+            .collect()
     }
 
     pub fn play_pause(&mut self) {
@@ -802,6 +1011,80 @@ impl State {
             Some(e) if e > i => self.editing = Some(e - 1),
             _ => {}
         }
+        self.frag_sel.retain(|&j| j != i);
+    }
+
+    /// Marks or unmarks a library row for the bulk actions.
+    pub fn toggle_song_sel(&mut self, i: usize) {
+        toggle_in(&mut self.song_sel, i);
+    }
+
+    /// Marks or unmarks a fragment row for the bulk actions.
+    pub fn toggle_frag_sel(&mut self, i: usize) {
+        toggle_in(&mut self.frag_sel, i);
+    }
+
+    /// Drops every marked song from the library in one go.
+    pub fn bulk_remove_songs(&mut self) {
+        let ids = self.song_sel.clone();
+        self.song_sel.clear();
+        for i in ids.into_iter().rev() {
+            self.remove_song(i);
+        }
+    }
+
+    /// Deletes the marked fragments.
+    pub fn bulk_remove_fragments(&mut self) {
+        let ids = self.frag_sel.clone();
+        self.frag_sel.clear();
+        for i in ids.into_iter().rev() {
+            self.remove_fragment(i);
+        }
+    }
+
+    /// Deletes the marked fragments and keeps one that runs from the first A to the last B.
+    pub fn bulk_merge_fragments(&mut self) {
+        let ids = self.frag_sel.clone();
+        self.frag_sel.clear();
+        self.merge_fragments(&ids);
+    }
+
+    /// Joins fragments into the first one, spanning all of them.
+    pub fn merge_fragments(&mut self, ids: &[usize]) {
+        let mut ids = ids.to_vec();
+        ids.sort_unstable();
+        ids.dedup();
+        let Some(song) = self.index.and_then(|idx| self.lib.songs.get_mut(idx)) else { return };
+        let parts: Vec<_> =
+            ids.iter().filter_map(|&i| song.fragments.get(i).cloned()).collect();
+        if parts.len() < 2 || parts.len() != ids.len() {
+            return;
+        }
+        let mut merged = parts[0].clone();
+        merged.a = parts.iter().map(|f| f.a).fold(f64::MAX, f64::min);
+        merged.b = parts.iter().map(|f| f.b).fold(f64::MIN, f64::max);
+        for f in &parts[1..] {
+            for tag in &f.tags {
+                if !merged.tags.iter().any(|t| t.eq_ignore_ascii_case(tag)) {
+                    merged.tags.push(tag.clone());
+                }
+            }
+        }
+        let keep = ids[0];
+        for &i in ids.iter().rev() {
+            if i < song.fragments.len() {
+                song.fragments.remove(i);
+            }
+        }
+        let at = keep.min(song.fragments.len());
+        song.fragments.insert(at, merged);
+        self.lib.save();
+        self.join_sel.clear();
+        self.editing = None;
+        self.edit = TextEdit::new("");
+        self.tag_edit = TextEdit::new("");
+        let secs = self.song().and_then(|s| s.fragments.get(at)).map_or(0.0, |f| f.b - f.a);
+        self.status = format!("{} fragmentos unidos en uno de {:.1} s.", ids.len(), secs);
     }
 
     /// The saved fragment the cursor is inside, if any.
@@ -929,7 +1212,19 @@ impl State {
         self.b = Some(11.5);
         self.looping = true;
         self.playhead = 6.0;
+        self.layout_51 = false;
+        self.build_chans();
         self.status = "Canción de demostración (en memoria).".into();
+    }
+}
+
+/// Marks or unmarks `i` in a selection list.
+fn toggle_in(list: &mut Vec<usize>, i: usize) {
+    match list.iter().position(|&j| j == i) {
+        Some(pos) => {
+            list.remove(pos);
+        }
+        None => list.push(i),
     }
 }
 
@@ -982,7 +1277,7 @@ fn poll(s: &mut State, _dt: f64, tx: &mut Tx) -> bool {
         loop {
             match rx.try_recv() {
                 Ok((name, clip)) => {
-                    s.lanes.push(Lane { name, clip, volume: 0.8, muted: false, solo: false });
+                    s.lanes.push(Lane { volume: 0.7, ..Lane::full(name, clip) });
                     loaded = true;
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
@@ -1152,11 +1447,10 @@ fn multi_scene(s: &mut State) {
         .iter()
         .enumerate()
         .map(|(i, name)| Lane {
-            name: name.to_string(),
             clip: audio::Clip::synthetic(secs),
             volume: 0.8,
-            muted: false,
             solo: i == 1,
+            ..Lane::full(name.to_string(), audio::Clip::synthetic(secs))
         })
         .collect();
 }
@@ -1217,11 +1511,13 @@ fn main() {
 mod tests {
     use super::*;
     use rune::{Env, Runtime};
+    use std::sync::Arc;
 
     fn demo_rt() -> Runtime<State> {
         // in-memory library: headless tests never touch the user's file
         let mut state = State { lib: library::Library::default(), ..State::default() };
         state.load_demo();
+        state.side_tab = SideTab::Fragments;
         Runtime::new(state, view::view, (1040.0, 700.0), Env { system_dark: true, scale: 2.0 })
     }
 
@@ -1317,8 +1613,8 @@ mod tests {
     fn dragging_the_waveform_selects_a_region() {
         let mut rt = demo_rt();
         rt.frame(0.0);
-        let (x, y) = rt.find("waveform").unwrap();
-        let ([_, _, w, _], _) = rt.presented("waveform").unwrap();
+        let (x, y) = rt.find("chan-wave-0").unwrap();
+        let ([_, _, w, _], _) = rt.presented("chan-wave-0").unwrap();
         rt.pointer_down(x - w * 0.3, y);
         rt.pointer_move(x - w * 0.1, y);
         rt.pointer_move(x + w * 0.2, y);
@@ -1333,8 +1629,8 @@ mod tests {
         let mut rt = demo_rt();
         rt.frame(0.0);
         rt.frame(0.0); // the second pass lays out the wave width and the playhead strip
-        let (x, y) = rt.find("waveform").unwrap();
-        let ([_, _, w, _], _) = rt.presented("waveform").unwrap();
+        let (x, y) = rt.find("chan-wave-0").unwrap();
+        let ([_, _, w, _], _) = rt.presented("chan-wave-0").unwrap();
         let dur = rt.state.duration();
 
         // a plain click jumps even while the song is playing
@@ -1375,11 +1671,8 @@ mod tests {
         let mut rt = demo_rt();
         rt.frame(0.0);
         let lane = |name: &str| Lane {
-            name: name.into(),
-            clip: audio::Clip::synthetic(0.2),
             volume: 0.8,
-            muted: false,
-            solo: false,
+            ..Lane::full(name.into(), audio::Clip::synthetic(0.2))
         };
         rt.state.multi = true;
         rt.state.stem_count = 2;
@@ -1411,6 +1704,96 @@ mod tests {
         assert!(!rt.state.multi);
         assert!(rt.state.lanes.is_empty());
         assert!(rt.find("mode-multi").is_some());
+    }
+
+    #[test]
+    fn a_surround_file_opens_six_channel_lanes_and_switches_back_to_stereo() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        let frames = 4_410;
+        let mono = |level: f32| Arc::new(vec![level; frames]);
+        rt.state.clip = Some(audio::Clip {
+            samples: Arc::new(vec![0.2; frames * 2]),
+            channels: 2,
+            source_channels: 6,
+            sample_rate: 44_100,
+            peaks: vec![0.2; audio::PEAKS],
+            gain: 1.0,
+            chan_peaks: (0..6).map(|_| vec![0.2; audio::PEAKS]).collect(),
+            chan_samples: (0..6).map(|c| mono(0.1 * (c + 1) as f32)).collect(),
+        });
+        rt.state.layout_51 = true;
+        rt.state.build_chans();
+        assert_eq!(rt.state.chans.len(), 6, "one lane per source channel");
+        assert_eq!(rt.state.chans[3].name, "Graves (LFE)");
+        assert_eq!(rt.state.chans[0].pan, [1.0, 0.0]);
+        assert_eq!(rt.state.chans[3].pan, [0.5, 0.5]);
+        assert!(rt.state.chans[4].pick.is_none());
+        assert_eq!(rt.state.chans[4].clip.channels, 1);
+        assert!(rt.state.channels_mixed(), "surround only plays through the lanes");
+        rt.state.set_layout_51(false);
+        assert_eq!(rt.state.chans.len(), 2, "stereo mode shows L and R");
+        assert_eq!(rt.state.chans[1].pick, Some(1));
+        assert_eq!(rt.state.chans[1].pan, [0.0, 1.0]);
+        assert!(!rt.state.channels_mixed(), "an untouched stereo pair plays as one voice");
+    }
+
+    #[test]
+    fn muting_a_stereo_lane_needs_the_channel_mix() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        assert!(!rt.state.channels_mixed());
+        click(&mut rt, "chan-mute-0");
+        rt.frame(0.016);
+        assert!(rt.state.chans[0].muted);
+        assert!(rt.state.channels_mixed(), "a muted channel cannot use the single voice");
+        click(&mut rt, "chan-mute-0");
+        rt.frame(0.016);
+        assert!(!rt.state.chans[0].muted);
+        assert!(!rt.state.channels_mixed());
+    }
+
+    #[test]
+    fn two_selected_fragments_merge_into_one_spanning_both() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        let frag = |a: f64, b: f64, name: &str, tags: &[&str]| library::Fragment {
+            name: name.into(),
+            a,
+            b,
+            speed: 1.0,
+            tags: tags.iter().map(|t| t.to_string()).collect(),
+        };
+        rt.state.lib.songs[0].fragments = vec![
+            frag(2.0, 4.0, "riff", &["intro"]),
+            frag(6.0, 9.0, "riff 2", &["solo"]),
+        ];
+        rt.state.toggle_frag_sel(0);
+        rt.state.toggle_frag_sel(1);
+        rt.state.bulk_merge_fragments();
+        let merged = &rt.state.lib.songs[0].fragments;
+        assert_eq!(merged.len(), 1, "the selection becomes one fragment");
+        assert_eq!((merged[0].a, merged[0].b), (2.0, 9.0));
+        assert_eq!(merged[0].name, "riff");
+        assert_eq!(merged[0].tags, vec!["intro".to_string(), "solo".to_string()]);
+        assert!(rt.state.frag_sel.is_empty());
+    }
+
+    #[test]
+    fn the_sidebar_collapses_to_a_rail_and_opens_again() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        assert!(rt.find("side-tab-songs").is_some());
+        click(&mut rt, "sidebar-close");
+        rt.frame(0.016);
+        assert!(!rt.state.sidebar_open);
+        assert!(rt.find("side-tab-songs").is_none());
+        assert!(rt.find("rail-songs").is_some(), "the rail stays reachable");
+        click(&mut rt, "rail-songs");
+        rt.frame(0.016);
+        assert!(rt.state.sidebar_open);
+        assert_eq!(rt.state.side_tab, SideTab::Songs);
+        assert!(rt.find("song-0").is_some());
     }
 
     #[test]
@@ -1483,7 +1866,7 @@ mod tests {
         rt.frame(0.0);
         click(&mut rt, "play");
         assert!(rt.state.playing);
-        let (x, y) = rt.find("waveform").unwrap();
+        let (x, y) = rt.find("chan-wave-0").unwrap();
         rt.pointer_down(x - 120.0, y);
         rt.pointer_move(x + 120.0, y);
         rt.pointer_up(x + 120.0, y);
@@ -1540,8 +1923,10 @@ mod tests {
         rt.invalidate();
         rt.frame(0.016);
         click(&mut rt, "save-fragment");
-        click(&mut rt, "join-0");
-        click(&mut rt, "join-1");
+        click(&mut rt, "frag-more-0");
+        click(&mut rt, "frag-menu-join");
+        click(&mut rt, "frag-more-1");
+        click(&mut rt, "frag-menu-join");
         assert_eq!(rt.state.join_sel, vec![0, 1]);
         assert_eq!(rt.state.join_span(), Some((2.0, 11.5)));
         click(&mut rt, "join-loop");
@@ -1592,7 +1977,7 @@ mod tests {
     fn ctrl_wheel_up_widens_the_view_and_ctrl_wheel_down_zooms_in() {
         let mut rt = demo_rt();
         rt.frame(0.0);
-        let (x, y) = rt.find("waveform").unwrap();
+        let (x, y) = rt.find("chan-wave-0").unwrap();
         let mut mods = rune::Mods::default();
         mods.ctrl = true;
         for _ in 0..4 {
@@ -1613,7 +1998,7 @@ mod tests {
         rt.state.zoom = 4.0;
         rt.state.view0 = 10.0;
         rt.frame(0.0);
-        let (x, y) = rt.find("waveform").unwrap();
+        let (x, y) = rt.find("chan-wave-0").unwrap();
         rt.wheel_event(rune::WheelEvent::new(0.0, 60.0).at(x, y));
         rt.frame(0.016);
         assert!((rt.state.zoom - 4.0).abs() < 1e-6, "the wheel leaves the zoom alone");
@@ -1626,7 +2011,7 @@ mod tests {
         rt.state.zoom = 4.0;
         rt.state.view0 = 10.0;
         rt.frame(0.0);
-        let (x, y) = rt.find("waveform").unwrap();
+        let (x, y) = rt.find("chan-wave-0").unwrap();
         let mut mods = rune::Mods::default();
         mods.shift = true;
         rt.wheel_event(rune::WheelEvent::new(0.0, -100.0).mods(mods).at(x, y));
@@ -1645,9 +2030,9 @@ mod tests {
         rt.state.zoom = 4.0;
         rt.state.view0 = 10.0;
         rt.frame(0.0);
-        let (x, y) = rt.find("waveform").unwrap();
+        let (x, y) = rt.find("chan-wave-0").unwrap();
         let span = rt.state.span();
-        let ([_, _, width, _], _) = rt.presented("waveform").unwrap();
+        let ([_, _, width, _], _) = rt.presented("chan-wave-0").unwrap();
         let width = width as f64;
         rt.button_down(x, y, rune::PointerButton::Middle);
         rt.pointer_move(x - 60.0, y);
@@ -1739,9 +2124,9 @@ mod tests {
         let mut rt = demo_rt();
         rt.frame(0.0);
         assert_eq!((rt.state.a, rt.state.b), (Some(6.0), Some(11.5)));
-        let ([wx, _, w, _], _) = rt.presented("waveform").unwrap();
+        let ([wx, _, w, _], _) = rt.presented("chan-wave-0").unwrap();
         let (start, span) = rt.state.view_range();
-        let (_, y) = rt.find("waveform").unwrap();
+        let (_, y) = rt.find("chan-wave-0").unwrap();
         let x_of = |t: f64| wx + (((t - start) / span) as f32) * w;
         rt.pointer_down(x_of(6.0), y);
         rt.pointer_move(x_of(4.0), y);
@@ -1759,7 +2144,8 @@ mod tests {
         rt.frame(0.0);
         click(&mut rt, "save-fragment");
         assert_eq!(rt.state.song().unwrap().fragments.len(), 1);
-        click(&mut rt, "edit-0");
+        click(&mut rt, "frag-more-0");
+        click(&mut rt, "frag-menu-edit");
         assert_eq!(rt.state.editing, Some(0));
         assert_eq!(rt.state.edit.text, "Fragmento 1");
         click(&mut rt, "faster");
@@ -1793,8 +2179,8 @@ mod tests {
     fn over_a_selection_edge_the_cursor_says_resize() {
         let mut rt = demo_rt();
         rt.frame(0.0);
-        let ([wx, _, w, _], _) = rt.presented("waveform").unwrap();
-        let (_, y) = rt.find("waveform").unwrap();
+        let ([wx, _, w, _], _) = rt.presented("chan-wave-0").unwrap();
+        let (_, y) = rt.find("chan-wave-0").unwrap();
         let (start, span) = rt.state.view_range();
         let x_b = wx + (((11.5 - start) / span) as f32) * w;
         rt.pointer_move(x_b, y);
@@ -1810,8 +2196,8 @@ mod tests {
         let mut rt = demo_rt();
         rt.frame(0.0);
         // the handle paints nothing of its own, so take its place from the view geometry
-        let ([wx, _, w, _], _) = rt.presented("waveform").unwrap();
-        let (_, y) = rt.find("waveform").unwrap();
+        let ([wx, _, w, _], _) = rt.presented("chan-wave-0").unwrap();
+        let (_, y) = rt.find("chan-wave-0").unwrap();
         let (start, span) = rt.state.view_range();
         let x = wx + (((11.5 - start) / span) as f32) * w;
         rt.pointer_down(x, y);
@@ -1874,6 +2260,8 @@ mod tests {
     #[test]
     fn right_click_opens_the_song_menu_and_removal_keeps_the_file() {
         let mut rt = demo_rt();
+        rt.state.side_tab = SideTab::Songs;
+        rt.invalidate();
         rt.frame(0.0);
         let (x, y) = rt.find("song-0").unwrap();
         rt.secondary_down(x, y);
@@ -1898,6 +2286,11 @@ mod tests {
         assert!(rt.state.clip.is_none());
         assert!(rt.state.song_menu.is_none());
     }}
+
+
+
+
+
 
 
 

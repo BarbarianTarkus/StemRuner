@@ -18,17 +18,39 @@ use symphonia::core::meta::MetadataOptions;
 pub const PEAKS: usize = 1400;
 
 pub struct Clip {
-    /// Stereo interleaved f32 in [-1, 1].
+    /// Interleaved f32 in [-1, 1]: stereo for a song or a stem, mono for one channel lane.
     pub samples: Arc<Vec<f32>>,
+    /// Channels packed in `samples`.
+    pub channels: usize,
+    /// Channels the file had before the stereo downmix (6 for 5.1, 2 for stereo).
+    pub source_channels: usize,
     pub sample_rate: u32,
     pub peaks: Vec<f32>,
     /// Multiplier that brings a quiet master up to full height when the waveform is drawn.
     pub gain: f32,
+    /// Peaks of each source channel, for the Normal mode lanes.
+    pub chan_peaks: Vec<Vec<f32>>,
+    /// Each source channel as its own mono track, kept only for surround files.
+    pub chan_samples: Vec<Arc<Vec<f32>>>,
 }
 
 impl Clip {
     pub fn frames(&self) -> usize {
-        self.samples.len() / 2
+        self.samples.len() / self.channels.max(1)
+    }
+
+    /// A second handle on the same samples, without the per-channel tables.
+    pub fn shared(&self) -> Self {
+        Self {
+            samples: self.samples.clone(),
+            channels: self.channels,
+            source_channels: self.source_channels,
+            sample_rate: self.sample_rate,
+            peaks: self.peaks.clone(),
+            gain: self.gain,
+            chan_peaks: Vec::new(),
+            chan_samples: Vec::new(),
+        }
     }
 
     pub fn secs(&self) -> f64 {
@@ -50,7 +72,16 @@ impl Clip {
         }
         let gain = gain(&samples);
         let peaks = peaks(&samples, PEAKS);
-        Self { samples: Arc::new(samples), sample_rate: rate, peaks, gain }
+        Self {
+            samples: Arc::new(samples),
+            channels: 2,
+            source_channels: 2,
+            sample_rate: rate,
+            peaks,
+            gain,
+            chan_peaks: Vec::new(),
+            chan_samples: Vec::new(),
+        }
     }
 }
 
@@ -80,7 +111,7 @@ pub fn load(path: &Path) -> Result<Clip, String> {
         .make_audio_decoder(&params, &dec_opts)
         .map_err(|e| format!("códec no soportado ({e})"))?;
 
-    let mut out: Vec<f32> = Vec::new();
+    let mut raw: Vec<f32> = Vec::new();
     let mut buf: Vec<f32> = Vec::new();
     let (mut channels, mut sample_rate) = (0usize, 0u32);
     while let Some(packet) = format.next_packet().map_err(|e| e.to_string())? {
@@ -96,35 +127,68 @@ pub fn load(path: &Path) -> Result<Clip, String> {
                 }
                 buf.resize(decoded.samples_interleaved(), 0.0);
                 decoded.copy_to_slice_interleaved(&mut buf);
-                to_stereo(&mut out, &buf, channels);
+                raw.extend_from_slice(&buf);
             }
             Err(Error::DecodeError(_)) => continue,
             Err(e) => return Err(format!("error de decodificación ({e})")),
         }
     }
-    if channels == 0 || out.is_empty() {
+    if channels == 0 || raw.is_empty() {
         return Err("no se decodificó audio".into());
     }
+    let mut out = Vec::with_capacity(raw.len() * 2 / channels);
+    downmix(&mut out, &raw, channels);
     let gain = gain(&out);
     let peaks = peaks(&out, PEAKS);
-    Ok(Clip { samples: Arc::new(out), sample_rate, peaks, gain })
+    let chan_peaks = if channels > 1 {
+        (0..channels).map(|c| peaks_of(&raw, channels, Some(c), PEAKS)).collect()
+    } else {
+        Vec::new()
+    };
+    let chan_samples = if channels > 2 {
+        (0..channels)
+            .map(|c| Arc::new(pick_channel(&raw, channels, c)))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(Clip {
+        samples: Arc::new(out),
+        channels: 2,
+        source_channels: channels,
+        sample_rate,
+        peaks,
+        gain,
+        chan_peaks,
+        chan_samples,
+    })
 }
 
-fn to_stereo(out: &mut Vec<f32>, interleaved: &[f32], channels: usize) {
+/// Stereo downmix of an interleaved file. A 5.1 file keeps its centre, LFE and
+/// surrounds: dropping them used to lose most of a film mix.
+fn downmix(out: &mut Vec<f32>, interleaved: &[f32], channels: usize) {
     if channels == 0 {
         return;
     }
-    if channels == 1 {
-        for s in interleaved {
-            out.push(*s);
-            out.push(*s);
-        }
-        return;
-    }
     for frame in interleaved.chunks_exact(channels) {
-        out.push(frame[0]);
-        out.push(frame[1]);
+        let (mut l, mut r) = (frame[0], frame.get(1).copied().unwrap_or(frame[0]));
+        for (c, s) in frame.iter().enumerate().skip(2) {
+            let (to_l, to_r) = match c {
+                2 => (std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2), // centre
+                3 => (0.5, 0.5),                                                          // LFE
+                _ if c % 2 == 0 => (std::f32::consts::FRAC_1_SQRT_2, 0.0),                // left surround
+                _ => (0.0, std::f32::consts::FRAC_1_SQRT_2),                              // right surround
+            };
+            l += s * to_l;
+            r += s * to_r;
+        }
+        out.push(l);
+        out.push(r);
     }
+}
+
+fn pick_channel(interleaved: &[f32], channels: usize, pick: usize) -> Vec<f32> {
+    interleaved.iter().skip(pick).step_by(channels).copied().collect()
 }
 
 /// Scale that makes the loudest sample reach 1.0, so a quiet master still draws a tall waveform.
@@ -134,7 +198,13 @@ pub fn gain(samples: &[f32]) -> f32 {
 }
 
 pub fn peaks(samples: &[f32], buckets: usize) -> Vec<f32> {
-    let frames = samples.len() / 2;
+    peaks_of(samples, 2, None, buckets)
+}
+
+/// Peaks of the whole mix, or of one of `channels` interleaved channels.
+fn peaks_of(samples: &[f32], channels: usize, pick: Option<usize>, buckets: usize) -> Vec<f32> {
+    let channels = channels.max(1);
+    let frames = samples.len() / channels;
     if frames == 0 || buckets == 0 {
         return Vec::new();
     }
@@ -144,7 +214,14 @@ pub fn peaks(samples: &[f32], buckets: usize) -> Vec<f32> {
             let end = (((b + 1) * frames / buckets).max(start + 1)).min(frames);
             let mut peak = 0.0f32;
             for i in start..end {
-                peak = peak.max(samples[i * 2].abs()).max(samples[i * 2 + 1].abs());
+                let base = i * channels;
+                if let Some(c) = pick {
+                    peak = peak.max(samples[base + c].abs());
+                } else {
+                    for s in &samples[base..base + channels] {
+                        peak = peak.max(s.abs());
+                    }
+                }
             }
             peak.min(1.0)
         })
@@ -195,11 +272,31 @@ struct Voice {
     input: Vec<f32>,
     /// Lane level: 0 for muted, up to 1 for the saved volume.
     gain: f32,
+    /// Channels packed in `samples`.
+    channels: usize,
+    /// Play only this channel, duplicated to both sides (the L and R lanes).
+    pick: Option<usize>,
+    /// Stereo placement of the lane: multiplies the left and right outputs.
+    pan: [f32; 2],
 }
 
 impl Voice {
+    #[cfg(test)]
     fn new(samples: Arc<Vec<f32>>, sample_rate: u32, speed: f32, gain: f32) -> Self {
-        let frames = samples.len() / 2;
+        Self::with_layout(samples, sample_rate, speed, gain, 2, None, [1.0, 1.0])
+    }
+
+    fn with_layout(
+        samples: Arc<Vec<f32>>,
+        sample_rate: u32,
+        speed: f32,
+        gain: f32,
+        channels: usize,
+        pick: Option<usize>,
+        pan: [f32; 2],
+    ) -> Self {
+        let channels = channels.max(1);
+        let frames = samples.len() / channels;
         Self {
             samples,
             frames,
@@ -218,6 +315,9 @@ impl Voice {
             ),
             input: Vec::new(),
             gain,
+            channels,
+            pick,
+            pan,
         }
     }
 }
@@ -296,13 +396,28 @@ impl Voice {
                 self.ended = true;
                 break;
             }
-            let src = &self.samples[self.pos * 2..(self.pos + avail) * 2];
+            let src = &self.samples
+                [self.pos * self.channels..(self.pos + avail) * self.channels];
             let dst = &mut self.input[written * 2..(written + avail) * 2];
-            if self.gain == 1.0 {
+            let plain = self.channels == 2 && self.pick.is_none() && self.pan == [1.0, 1.0];
+            if plain && self.gain == 1.0 {
                 dst.copy_from_slice(src);
             } else {
-                for (d, s) in dst.iter_mut().zip(src) {
-                    *d = s * self.gain;
+                for (frame, out) in dst.chunks_exact_mut(2).enumerate() {
+                    let base = frame * self.channels;
+                    let (l, r) = match (self.channels, self.pick) {
+                        (_, Some(c)) => {
+                            let v = src[base + c];
+                            (v, v)
+                        }
+                        (1, None) => {
+                            let v = src[base];
+                            (v, v)
+                        }
+                        _ => (src[base], src[base + 1]),
+                    };
+                    out[0] = l * self.pan[0] * self.gain;
+                    out[1] = r * self.pan[1] * self.gain;
                 }
             }
             self.pos += avail;
@@ -391,28 +506,48 @@ pub struct Engine {
     _stream: cpal::Stream,
 }
 
-/// Resamples interleaved stereo to another rate so every clip keeps its seconds
+/// Resamples interleaved audio to another rate so every clip keeps its seconds
 /// and pitch in the same stream. Linear is enough for the upsample we do (44.1 or
 /// 48 kHz stems into a 48 or 96 kHz song): no aliasing images appear below Nyquist.
-fn resample(samples: &[f32], from: u32, to: u32) -> Arc<Vec<f32>> {
-    let frames = samples.len() / 2;
+fn resample(samples: &[f32], channels: usize, from: u32, to: u32) -> Arc<Vec<f32>> {
+    let channels = channels.max(1);
+    let frames = samples.len() / channels;
     if from == to || frames == 0 {
         return Arc::new(samples.to_vec());
     }
     let out_frames = (frames as f64 * to as f64 / from as f64).round().max(1.0) as usize;
     let step = from as f64 / to as f64;
-    let mut out = Vec::with_capacity(out_frames * 2);
+    let mut out = Vec::with_capacity(out_frames * channels);
     for i in 0..out_frames {
         let x = i as f64 * step;
         let i0 = (x as usize).min(frames - 1);
         let i1 = (i0 + 1).min(frames - 1);
         let f = (x - i0 as f64) as f32;
-        for c in 0..2 {
-            let a = samples[i0 * 2 + c];
-            out.push(a + (samples[i1 * 2 + c] - a) * f);
+        for c in 0..channels {
+            let a = samples[i0 * channels + c];
+            out.push(a + (samples[i1 * channels + c] - a) * f);
         }
     }
     Arc::new(out)
+}
+
+/// One voice of the mix: a stereo clip, or one channel of a surround file.
+pub struct VoiceSpec {
+    pub samples: Arc<Vec<f32>>,
+    pub sample_rate: u32,
+    pub gain: f32,
+    /// Channels packed in `samples`.
+    pub channels: usize,
+    /// Play only this channel, duplicated to both sides.
+    pub pick: Option<usize>,
+    /// Stereo placement: multiplies the left and right outputs.
+    pub pan: [f32; 2],
+}
+
+impl VoiceSpec {
+    pub fn stereo(samples: Arc<Vec<f32>>, sample_rate: u32, gain: f32) -> Self {
+        Self { samples, sample_rate, gain, channels: 2, pick: None, pan: [1.0, 1.0] }
+    }
 }
 
 impl Engine {
@@ -422,13 +557,13 @@ impl Engine {
         speed: f32,
         region: Option<(f64, f64)>,
     ) -> Result<Self, String> {
-        Self::open_mix(vec![(samples, sample_rate, 1.0)], sample_rate, speed, region)
+        Self::open_mix(vec![VoiceSpec::stereo(samples, sample_rate, 1.0)], sample_rate, speed, region)
     }
 
     /// One output stream for several clips: the first is the clock, all of them
     /// play in the same seconds even when their rates differ.
     pub fn open_mix(
-        clips: Vec<(Arc<Vec<f32>>, u32, f32)>,
+        clips: Vec<VoiceSpec>,
         sample_rate: u32,
         speed: f32,
         region: Option<(f64, f64)>,
@@ -455,9 +590,21 @@ impl Engine {
         });
         let voices = clips
             .into_iter()
-            .map(|(samples, rate, gain)| {
-                let samples = if rate == sample_rate { samples } else { resample(&samples, rate, sample_rate) };
-                Voice::new(samples, sample_rate, speed, gain)
+            .map(|spec| {
+                let samples = if spec.sample_rate == sample_rate {
+                    spec.samples
+                } else {
+                    resample(&spec.samples, spec.channels, spec.sample_rate, sample_rate)
+                };
+                Voice::with_layout(
+                    samples,
+                    sample_rate,
+                    speed,
+                    spec.gain,
+                    spec.channels,
+                    spec.pick,
+                    spec.pan,
+                )
             })
             .collect();
         let mut mixer = Mixer::new(voices);
@@ -572,6 +719,9 @@ mod tests {
             stretch: Stretch::preset_default(2, clip.sample_rate),
             input: Vec::new(),
             gain: 1.0,
+            channels: 2,
+            pick: None,
+            pan: [1.0, 1.0],
         };
         voice.apply(Cmd::Region(Some((0.5, 1.0))));
         let (a, b) = voice.region.unwrap();
@@ -598,6 +748,9 @@ mod tests {
             stretch: Stretch::preset_default(2, clip.sample_rate),
             input: Vec::new(),
             gain: 1.0,
+            channels: 2,
+            pick: None,
+            pan: [1.0, 1.0],
         };
         voice.apply(Cmd::Region(Some((0.5, 1.0))));
         voice.apply(Cmd::Speed(2.0));
@@ -637,6 +790,9 @@ mod tests {
             stretch: Stretch::preset_default(2, clip.sample_rate),
             input: Vec::new(),
             gain: 1.0,
+            channels: 2,
+            pick: None,
+            pan: [1.0, 1.0],
         };
         voice.apply(Cmd::Gap(0.5));
         voice.apply(Cmd::Region(Some((0.5, 1.0))));
@@ -705,6 +861,9 @@ mod tests {
                 stretch: Stretch::preset_default(2, rate),
                 input: Vec::new(),
                 gain: 1.0,
+                channels: 2,
+                pick: None,
+                pan: [1.0, 1.0],
             };
             voice.apply(Cmd::Play(true));
             let mut out = vec![0.0f32; 2048 * 2];
@@ -795,7 +954,7 @@ mod tests {
             samples.push(v);
             samples.push(v);
         }
-        let out = resample(&samples, from, to);
+        let out = resample(&samples, 2, from, to);
         let expected = (frames as f64 * to as f64 / from as f64).round() as usize;
         assert!(((out.len() / 2) as i64 - expected as i64).abs() <= 1, "{} frames, wanted {expected}", out.len() / 2);
 
@@ -804,5 +963,54 @@ mod tests {
         let crossings = win.windows(2).filter(|w| (w[0] <= 0.0) != (w[1] <= 0.0)).count();
         let hz = crossings as f32 / 2.0 / (win.len() as f32 / to as f32);
         assert!((hz - 440.0).abs() < 25.0, "a 44.1 kHz lane in a 48 kHz stream plays {hz:.0} Hz, not 440");
+    }
+
+    #[test]
+    fn a_surround_file_keeps_every_channel_and_its_downmix() {
+        use std::f32::consts::FRAC_1_SQRT_2;
+        // one 5.1 frame repeated: L R C LFE Ls Rs
+        let mut raw = Vec::new();
+        for _ in 0..100 {
+            raw.extend_from_slice(&[0.1, 0.2, 0.3, 0.4, 0.5, 0.6]);
+        }
+        let mut out = Vec::new();
+        downmix(&mut out, &raw, 6);
+        assert_eq!(out.len(), 200, "the downmix is stereo");
+        let left = 0.1 + 0.3 * FRAC_1_SQRT_2 + 0.4 * 0.5 + 0.5 * FRAC_1_SQRT_2;
+        let right = 0.2 + 0.3 * FRAC_1_SQRT_2 + 0.4 * 0.5 + 0.6 * FRAC_1_SQRT_2;
+        assert!((out[0] - left).abs() < 1e-6, "centre, LFE and left surround reach the left");
+        assert!((out[1] - right).abs() < 1e-6, "centre, LFE and right surround reach the right");
+
+        let centre = pick_channel(&raw, 6, 2);
+        assert_eq!(centre.len(), 100, "one frame per sample");
+        assert!(centre.iter().all(|v| (*v - 0.3).abs() < 1e-6), "a channel keeps its own samples");
+
+        let peaks = peaks_of(&raw, 6, Some(5), 4);
+        assert_eq!(peaks.len(), 4);
+        assert!(peaks.iter().all(|p| (*p - 1.0).abs() < 1e-6), "the right surround is the loudest here");
+    }
+
+    #[test]
+    fn a_lane_can_play_one_channel_placed_on_one_side() {
+        let clip = Clip::synthetic(1.0);
+        let voice = Voice::with_layout(
+            clip.samples.clone(),
+            clip.sample_rate,
+            1.0,
+            1.0,
+            2,
+            Some(0),
+            [1.0, 0.0],
+        );
+        let mut mixer = Mixer::new(vec![voice]);
+        mixer.apply(Cmd::Play(true));
+        let mut out = vec![0.0f32; 4096 * 2];
+        for _ in 0..10 {
+            mixer.render(&mut out);
+        }
+        let left = out.chunks(2).fold(0.0f32, |m, c| m.max(c[0].abs()));
+        let right = out.chunks(2).fold(0.0f32, |m, c| m.max(c[1].abs()));
+        assert!(left > 0.01, "the picked channel is audible: {left}");
+        assert!(right == 0.0, "pan [1, 0] silences the right side: {right}");
     }
 }
