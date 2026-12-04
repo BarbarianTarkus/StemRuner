@@ -49,8 +49,10 @@ aún no está.
 - **Metrónomo**: clic que suena mientras reproduces, alineado al siguiente pulso de la canción.
 - **Pausa del bucle**: `− N s +` en la fila del metrónomo deja ese silencio entre pasada y
   pasada del bucle A-B (0 s de fábrica). Se guarda con los atajos.
-  `−`/`+` cambian el tempo (40–240 BPM, un clic en el número vuelve a 120), el compás cicla
-  2, 3, 4 y 6 pulsos, y el primer pulso de cada compás suena más agudo.
+  `−`/`+` cambian el tempo (40–240 BPM, un clic en el número vuelve a 120). El chip
+  **Auto** muestra el tempo y el compás detectados y los aplica solo; el botón de compás
+  cicla 2, 3, 4, 5, 6 y 7 pulsos. Si eliges el compás a mano, se respeta hasta cambiar de
+  canción, y el primer pulso de cada compás suena más agudo.
 - **Atajos…** (abajo a la izquierda, o `Ctrl+K`) reasigna las teclas y las guarda.
 
 La biblioteca y los fragmentos se guardan en `%APPDATA%\StemRuner\library.json`; los atajos,

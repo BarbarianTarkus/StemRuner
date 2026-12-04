@@ -97,11 +97,14 @@ pub struct State {
     pub gap: f32,
     /// The separation environment and a running separation, if any.
     pub stems: stems::Stems,
-    /// Tempo found in the selected song, and whether the user set the BPM by hand.
+    /// Tempo and meter found in the selected song, and whether the user set
+    /// either by hand.
     pub detected_bpm: Option<f32>,
     pub user_bpm: bool,
+    pub detected_beats: Option<u32>,
+    pub user_beats: bool,
     /// The background tempo detector's answer, drained in `poll`.
-    pub tempo_rx: Option<Receiver<f32>>,
+    pub tempo_rx: Option<Receiver<tempo::Tempo>>,
     /// Multitrack playback: the mode, the decoded lanes, and its lazy loader.
     pub multi: bool,
     pub lanes: Vec<Lane>,
@@ -215,6 +218,8 @@ impl Default for State {
             stems,
             detected_bpm: None,
             user_bpm: false,
+            detected_beats: None,
+            user_beats: false,
             tempo_rx: None,
             multi: false,
             lanes: Vec::new(),
@@ -293,6 +298,8 @@ impl State {
         let path = self.lib.songs[i].path.clone();
         self.detected_bpm = None;
         self.user_bpm = false;
+        self.detected_beats = None;
+        self.user_beats = false;
         self.tempo_rx = None;
         match audio::load(&path) {
             Ok(clip) => {
@@ -323,23 +330,25 @@ impl State {
         }
     }
 
-    /// Looks for the tempo off the UI thread: the drums stem of the last
-    /// separation when it left one, otherwise the song itself.
+    /// Looks for the tempo and meter off the UI thread: the drums stem of the
+    /// last separation when it left one, otherwise the song itself.
     fn detect_tempo(&mut self, path: &std::path::Path, clip: &audio::Clip) {
+        self.tempo_rx = Some(self.tempo_probe(path, clip.samples.clone(), clip.sample_rate));
+    }
+
+    fn tempo_probe(&self, path: &std::path::Path, samples: std::sync::Arc<Vec<f32>>, rate: u32) -> Receiver<tempo::Tempo> {
         let drums = self.stems.drums_stem(path);
-        let samples = clip.samples.clone();
-        let rate = clip.sample_rate;
         let (tx, rx) = std::sync::mpsc::channel();
-        self.tempo_rx = Some(rx);
         std::thread::spawn(move || {
             let found = drums
                 .and_then(|p| audio::load(&p).ok())
-                .and_then(|c| tempo::bpm(&c.samples, c.sample_rate))
-                .or_else(|| tempo::bpm(&samples, rate));
-            if let Some(bpm) = found {
-                let _ = tx.send(bpm);
+                .and_then(|c| tempo::analyze(&c.samples, c.sample_rate))
+                .or_else(|| tempo::analyze(&samples, rate));
+            if let Some(t) = found {
+                let _ = tx.send(t);
             }
         });
+        rx
     }
 
     pub fn add_paths(&mut self, paths: Vec<PathBuf>) {
@@ -394,6 +403,8 @@ impl State {
         self.view0 = 0.0;
         self.detected_bpm = None;
         self.user_bpm = false;
+        self.detected_beats = None;
+        self.user_beats = false;
         self.tempo_rx = None;
         self.lanes.clear();
         self.chans.clear();
@@ -450,14 +461,18 @@ impl State {
         self.sync_metro();
     }
 
-    /// Adopts the detected tempo without counting as a manual change, so the
-    /// detector still refines it after a separation.
-    pub fn apply_detected_bpm(&mut self) {
+    /// Adopts the detected tempo and meter without counting as a manual change,
+    /// so the detector still refines them after a separation.
+    pub fn apply_detected_tempo(&mut self) {
         if let Some(bpm) = self.detected_bpm {
             self.user_bpm = false;
             self.bpm = bpm.clamp(40.0, 240.0).round();
-            self.sync_metro();
         }
+        if let Some(beats) = self.detected_beats {
+            self.user_beats = false;
+            self.beat = beats.clamp(2, 7);
+        }
+        self.sync_metro();
     }
 
     /// The click's BPM in wall time: at 0.5× a 120 BPM song clicks every 1 s.
@@ -465,20 +480,24 @@ impl State {
         self.bpm * self.speed
     }
 
-    /// Cycles 2, 3, 4, 6 beats per bar.
+    /// Cycles 2, 3, 4, 5, 6 and 7 beats per bar.
     pub fn cycle_beat(&mut self) {
         self.beat = match self.beat {
             2 => 3,
             3 => 4,
-            4 => 6,
+            4 => 5,
+            5 => 6,
+            6 => 7,
             _ => 2,
         };
+        self.user_beats = true;
         self.sync_metro();
     }
 
     /// Sets the beats per bar from the pulse dots.
     pub fn set_beats(&mut self, beats: u32) {
-        self.beat = beats.clamp(2, 6);
+        self.beat = beats.clamp(2, 7);
+        self.user_beats = true;
         self.sync_metro();
     }
 
@@ -600,11 +619,19 @@ impl State {
     /// New stems on disk (a separation just ended) replace the lanes lazily.
     fn refresh_stems(&mut self) {
         let Some(song) = self.song() else { return };
-        let found = self.stems.stem_files(&song.path).len();
+        let path = song.path.clone();
+        let found = self.stems.stem_files(&path).len();
+        let grew = found > self.stem_count;
         if found != self.stem_count {
             self.stem_count = found;
             if self.multi {
                 self.load_stems();
+            }
+        }
+        // Fresh drums give the detector a cleaner pulse and bar pattern.
+        if grew {
+            if let Some(clip) = &self.clip {
+                self.tempo_rx = Some(self.tempo_probe(&path, clip.samples.clone(), clip.sample_rate));
             }
         }
     }
@@ -1291,15 +1318,24 @@ fn poll(s: &mut State, _dt: f64, tx: &mut Tx) -> bool {
             tx.wake_after(Duration::from_millis(120));
         }
     }
-    if let Some(rx) = &s.tempo_rx {
-        if let Ok(bpm) = rx.try_recv() {
-            s.tempo_rx = None;
-            s.detected_bpm = Some(bpm);
-            if !s.user_bpm {
-                s.bpm = bpm.clamp(40.0, 240.0).round();
+    if let Some(rx) = s.tempo_rx.take() {
+        match rx.try_recv() {
+            Ok(t) => {
+                s.detected_bpm = Some(t.bpm);
+                s.detected_beats = t.beats;
+                if !s.user_bpm {
+                    s.bpm = t.bpm.clamp(40.0, 240.0).round();
+                }
+                if !s.user_beats {
+                    if let Some(beats) = t.beats {
+                        s.beat = beats;
+                    }
+                }
                 s.sync_metro();
+                dirty = true;
             }
-            dirty = true;
+            Err(std::sync::mpsc::TryRecvError::Empty) => s.tempo_rx = Some(rx),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
         }
     }
     if s.tempo_rx.is_some() {
@@ -2166,6 +2202,21 @@ mod tests {
         let bpm = rt.state.bpm;
         rt.state.set_speed(0.5);
         assert_eq!(rt.state.click_bpm(), bpm * 0.5, "the click follows the practice speed");
+    }
+
+    #[test]
+    fn the_detected_meter_follows_the_song_until_the_user_changes_it() {
+        let mut rt = demo_rt();
+        rt.frame(0.0);
+        rt.state.detected_bpm = Some(120.0);
+        rt.state.detected_beats = Some(5);
+        rt.frame(0.016);
+        click(&mut rt, "bpm-auto");
+        assert_eq!(rt.state.beat, 5, "the chip adopts the detected meter");
+        assert!(!rt.state.user_beats, "the chip is not a manual change");
+        click(&mut rt, "beats");
+        assert_eq!(rt.state.beat, 6, "the button cycles to the next meter");
+        assert!(rt.state.user_beats, "the detector no longer overrides it");
     }
 
     #[test]

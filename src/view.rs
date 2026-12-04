@@ -1935,10 +1935,15 @@ fn practice(s: &State, p: &Pal) -> El {
         ))
         .child(row().gap(5.0).items_center().children(pulse));
     if let Some(bpm) = s.detected_bpm {
-        let on = (s.bpm - bpm).abs() < 0.5;
+        let meter_on = s.detected_beats.map_or(true, |beats| s.beat == beats);
+        let on = (s.bpm - bpm).abs() < 0.5 && meter_on;
+        let label = match s.detected_beats {
+            Some(beats) => format!("Auto · {bpm:.0} · {beats}/4"),
+            None => format!("Auto · {bpm:.0}"),
+        };
         row_body = row_body.child(
-            tag_chip(p, "bpm-auto", &format!("Auto · {bpm:.0}"), on)
-                .on_press(|s: &mut State| s.apply_detected_bpm()),
+            tag_chip(p, "bpm-auto", &label, on)
+                .on_press(|s: &mut State| s.apply_detected_tempo()),
         );
     }
     row_body = row_body
