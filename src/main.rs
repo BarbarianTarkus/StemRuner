@@ -1457,69 +1457,95 @@ fn handle_key(s: &mut State, key: &Key, mods: &rune::Mods) -> bool {
     let Some(name) = settings::key_name(key) else {
         return false;
     };
-    // the settings panel takes the next key as the new shortcut
-    if let Some(action) = s.capturing.take() {
-        if *key != Key::Escape {
-            let taken = s.settings.holder(&action, &name).map(str::to_string);
-            s.settings.set(&action, &name);
-            s.settings.save();
-            if let Some(_other) = taken {
-                s.status =
-                    format!("{name} también era el atajo de otra acción; ahora es el de {action}.");
-            }
-        }
+    if capture_key(s, key, &name) {
         return true;
     }
+    if let Some(handled) = modal_key(s, key) {
+        return handled;
+    }
+    if zoom_chord(s, key, mods) || speed_key(s, key) {
+        return true;
+    }
+    run_action(s, &name)
+}
+
+/// The settings panel takes the next key as the new shortcut.
+fn capture_key(s: &mut State, key: &Key, name: &str) -> bool {
+    let Some(action) = s.capturing.take() else {
+        return false;
+    };
+    if *key != Key::Escape {
+        let taken = s.settings.holder(&action, name).map(str::to_string);
+        s.settings.set(&action, name);
+        s.settings.save();
+        if taken.is_some() {
+            s.status =
+                format!("{name} también era el atajo de otra acción; ahora es el de {action}.");
+        }
+    }
+    true
+}
+
+/// Overlays, the song menu and the settings panel swallow every key but Escape.
+fn modal_key(s: &mut State, key: &Key) -> Option<bool> {
     if s.stems.show_install || s.stems.show_separate {
         if *key == Key::Escape {
             s.stems.close();
         }
-        return true;
+        return Some(true);
     }
     if s.song_menu.is_some() {
         if *key == Key::Escape {
             s.song_menu = None;
         }
-        return true;
+        return Some(true);
     }
     if s.show_settings && *key == Key::Escape {
         s.show_settings = false;
+        return Some(true);
+    }
+    None
+}
+
+/// Fixed chords: Ctrl/Cmd + and - zoom, Ctrl/Cmd+K opens the shortcuts.
+fn zoom_chord(s: &mut State, key: &Key, mods: &rune::Mods) -> bool {
+    if !(mods.ctrl || mods.cmd) {
+        return false;
+    }
+    if matches!(key, Key::Text(t) if t.eq_ignore_ascii_case("k")) {
+        s.show_settings = !s.show_settings;
+        s.capturing = None;
         return true;
     }
-    // fixed chords: Ctrl/Cmd + and - zoom, Ctrl/Cmd+K opens the shortcuts
-    if mods.ctrl || mods.cmd {
-        if matches!(key, Key::Text(t) if t.eq_ignore_ascii_case("k")) {
-            s.show_settings = !s.show_settings;
-            s.capturing = None;
-            return true;
-        }
-        let step = match &key {
-            Key::Text(t) if t == "+" || t == "=" => Some(1.6),
-            Key::Text(t) if t == "-" || t == "_" => Some(1.0 / 1.6),
-            _ => None,
-        };
-        if let Some(step) = step {
-            let (start, span) = s.view_range();
-            s.zoom_at(step, start + span * 0.5);
-            return true;
-        }
-    }
-    // bare + and - change the practice speed
+    let step = match &key {
+        Key::Text(t) if t == "+" || t == "=" => Some(1.6),
+        Key::Text(t) if t == "-" || t == "_" => Some(1.0 / 1.6),
+        _ => None,
+    };
+    let Some(step) = step else {
+        return false;
+    };
+    let (start, span) = s.view_range();
+    s.zoom_at(step, start + span * 0.5);
+    true
+}
+
+/// Bare + and - change the practice speed.
+fn speed_key(s: &mut State, key: &Key) -> bool {
     match &key {
-        Key::Text(t) if t == "+" || t == "=" => {
-            s.set_speed(s.speed + 0.05);
-            return true;
-        }
-        Key::Text(t) if t == "-" || t == "_" => {
-            s.set_speed(s.speed - 0.05);
-            return true;
-        }
-        _ => {}
+        Key::Text(t) if t == "+" || t == "=" => s.set_speed(s.speed + 0.05),
+        Key::Text(t) if t == "-" || t == "_" => s.set_speed(s.speed - 0.05),
+        _ => return false,
     }
+    true
+}
+
+/// Runs the action bound to `name`; false when nothing is bound.
+fn run_action(s: &mut State, name: &str) -> bool {
     let action = settings::ACTIONS
         .iter()
         .map(|(id, _, _)| *id)
-        .find(|id| s.settings.binding(id).eq_ignore_ascii_case(&name));
+        .find(|id| s.settings.binding(id).eq_ignore_ascii_case(name));
     match action {
         Some("play") => s.play_pause(),
         Some("back") => s.seek(s.playhead - 2.0),

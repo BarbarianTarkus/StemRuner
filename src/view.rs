@@ -1225,11 +1225,38 @@ fn lane_wave(
 
 /// The overview: channel layout on the left, the whole song with its fragments and zoom.
 fn overview(s: &State, p: &Pal, dark: bool) -> El {
-    let d = s.duration();
     let (start, span) = s.view_range();
+    let frags = overview_frags(s, dark);
     let peers = s.clip.as_ref().map(|c| c.peaks.clone()).unwrap_or_default();
-    let frags: Vec<(f64, f64, Color, String)> = s
-        .song()
+    row()
+        .w_full()
+        .px(10.0)
+        .py(7.0)
+        .gap(10.0)
+        .items_start()
+        .child(overview_gutter(s, p))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(3.0)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(12.0)
+                        .items_center()
+                        .child(overview_legend(p, &frags))
+                        .child(el().grow(1.0))
+                        .child(overview_zoom(s, p)),
+                )
+                .child(overview_nav(s, p, &frags, peers))
+                .child(overview_ruler(p, start, span)),
+        )
+}
+
+/// `(start, end, colour, name)` of every fragment, for the overview bands.
+fn overview_frags(s: &State, dark: bool) -> Vec<(f64, f64, Color, String)> {
+    s.song()
         .map(|song| {
             song.fragments
                 .iter()
@@ -1237,20 +1264,19 @@ fn overview(s: &State, p: &Pal, dark: bool) -> El {
                 .map(|(i, f)| (f.a, f.b, tok::accent(i + 1, dark), f.name.clone()))
                 .collect()
         })
-        .unwrap_or_default();
-    let accent = p.accent;
-    let wave = p.subtle;
-    let buckets = peers.len().max(1) as f64;
-    let head_t = s.playhead;
+        .unwrap_or_default()
+}
 
-    let mut gutter = col()
+/// Left column: layout switch, or the clear-mute/solo action in multitrack.
+fn overview_gutter(s: &State, p: &Pal) -> El {
+    let gutter = col()
         .w(180.0)
         .min_w(180.0)
         .py(1.0)
         .gap(6.0)
         .child(text("CANALES · AUDIO").font(type_::SECTION).color(p.muted));
     if s.multi {
-        gutter = gutter.child(
+        return gutter.child(
             row()
                 .gap(6.0)
                 .items_center()
@@ -1273,26 +1299,27 @@ fn overview(s: &State, p: &Pal, dark: bool) -> El {
                         .child(text("Limpiar").font(type_::LABEL).color(p.text)),
                 ),
         );
-    } else {
-        let has_51 = s.clip.as_ref().is_some_and(|c| c.source_channels > 2);
-        let stereo = seg(p, "layout-stereo", "Stereo", !s.layout_51, true)
-            .on_press(|s: &mut State| s.set_layout_51(false));
-        let mut surround = seg(p, "layout-51", "5.1", s.layout_51, has_51);
-        if has_51 {
-            surround = surround.on_press(|s: &mut State| s.set_layout_51(true));
-        }
-        gutter = gutter.child(
-            row()
-                .padding(2.0)
-                .gap(2.0)
-                .radius(6.0)
-                .fill(p.group)
-                .border(1.0, p.line)
-                .child(stereo)
-                .child(surround),
-        );
     }
+    let has_51 = s.clip.as_ref().is_some_and(|c| c.source_channels > 2);
+    let stereo = seg(p, "layout-stereo", "Stereo", !s.layout_51, true)
+        .on_press(|s: &mut State| s.set_layout_51(false));
+    let mut surround = seg(p, "layout-51", "5.1", s.layout_51, has_51);
+    if has_51 {
+        surround = surround.on_press(|s: &mut State| s.set_layout_51(true));
+    }
+    gutter.child(
+        row()
+            .padding(2.0)
+            .gap(2.0)
+            .radius(6.0)
+            .fill(p.group)
+            .border(1.0, p.line)
+            .child(stereo)
+            .child(surround),
+    )
+}
 
+fn overview_legend(p: &Pal, frags: &[(f64, f64, Color, String)]) -> El {
     let legend: Vec<El> = frags
         .iter()
         .take(6)
@@ -1312,8 +1339,11 @@ fn overview(s: &State, p: &Pal, dark: bool) -> El {
                 .color(p.subtle),
         );
     }
+    legend_row
+}
 
-    let zoom = row()
+fn overview_zoom(s: &State, p: &Pal) -> El {
+    row()
         .padding(2.0)
         .gap(2.0)
         .items_center()
@@ -1346,8 +1376,11 @@ fn overview(s: &State, p: &Pal, dark: bool) -> El {
                 let (start, span) = s.view_range();
                 s.zoom_at(1.6, start + span * 0.5);
             }),
-        );
+        )
+}
 
+/// The whole-song minimap: wave, fragment bands, view window and playhead.
+fn overview_nav(s: &State, p: &Pal, frags: &[(f64, f64, Color, String)], peers: Vec<f32>) -> El {
     let mut nav = el()
         .w_full()
         .h(20.0)
@@ -1355,9 +1388,15 @@ fn overview(s: &State, p: &Pal, dark: bool) -> El {
         .clip_rounded(5.0)
         .fill(p.deep)
         .border(1.0, Color::WHITE.alpha(0.05));
+    let d = s.duration();
     if d > 0.0 {
         let frag_bands: Vec<(f64, f64, Color)> =
             frags.iter().map(|(a, b, c, _)| (*a, *b, *c)).collect();
+        let (start, span) = s.view_range();
+        let accent = p.accent;
+        let wave = p.subtle;
+        let buckets = peers.len().max(1) as f64;
+        let head_t = s.playhead;
         nav = nav
             .key("wave-nav")
             .role("slider")
@@ -1433,8 +1472,11 @@ fn overview(s: &State, p: &Pal, dark: bool) -> El {
                 .h_full(),
             );
     }
+    nav
+}
 
-    let ruler = row()
+fn overview_ruler(p: &Pal, start: f64, span: f64) -> El {
+    row()
         .w_full()
         .gap(0.0)
         .items_center()
@@ -1454,31 +1496,6 @@ fn overview(s: &State, p: &Pal, dark: bool) -> El {
             text(timecode(start + span))
                 .font(type_::MONO_CAPTION)
                 .color(p.subtle),
-        );
-
-    row()
-        .w_full()
-        .px(10.0)
-        .py(7.0)
-        .gap(10.0)
-        .items_start()
-        .child(gutter)
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(3.0)
-                .child(
-                    row()
-                        .w_full()
-                        .gap(12.0)
-                        .items_center()
-                        .child(legend_row)
-                        .child(el().grow(1.0))
-                        .child(zoom),
-                )
-                .child(nav)
-                .child(ruler),
         )
 }
 
@@ -2425,32 +2442,170 @@ fn install_step(s: &State, p: &Pal, i: usize, title: &str, sub: &str) -> El {
 }
 
 fn install_panel(s: &State, p: &Pal) -> El {
+    let info = install_info(s, p);
+    el().key("stems-install-overlay")
+        .role("dialog")
+        .label("Configurar motor de separación de stems")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(Color::BLACK.alpha(0.55))
+        .center()
+        .child(
+            col()
+                .w(720.0)
+                .padding(18.0)
+                .gap(12.0)
+                .radius(14.0)
+                .fill(p.card)
+                .border(1.0, p.line)
+                .child(install_header(p, &info))
+                .child(
+                    col()
+                        .gap(2.0)
+                        .child(
+                            text("StemRuner instalará un Python 3.11 portable y un entorno aislado con python-audio-separator.")
+                                .font(type_::MONO_CAPTION)
+                                .color(p.muted),
+                        )
+                        .child(
+                            text("No modifica tu sistema ni requiere abrir una consola.")
+                                .font(type_::MONO_CAPTION)
+                                .color(p.muted),
+                        ),
+                )
+                .child(install_specs(s, p, &info))
+                .child(install_steps(s, p))
+                .child(install_existing(p))
+                .child(el().h(2.0))
+                .child(install_actions(s, p)),
+        )
+}
+
+/// Values the install dialog shows, worked out once per frame.
+struct InstallInfo {
+    label: &'static str,
+    color: Color,
+    space: String,
+    tight: bool,
+    note: String,
+    note_color: Color,
+}
+
+fn install_info(s: &State, p: &Pal) -> InstallInfo {
     let hw = &s.stems.hw;
     let ready = s.stems.installed();
     let busy = s.stems.busy;
-    let amber = c("#F59E0B");
-    let state_label = if ready {
-        "Listo"
-    } else if busy {
-        "Instalando"
-    } else {
-        "Pendiente"
-    };
-    let state_color = if ready {
-        p.teal
-    } else if busy {
-        p.accent
-    } else {
-        p.muted
-    };
     let space = if hw.free_gb > 0.0 {
         format!("~{:.1} GB · {:.1} GB libres", stems::NEEDED_GB, hw.free_gb)
     } else {
         format!("~{:.1} GB · espacio desconocido", stems::NEEDED_GB)
     };
-    let tight = hw.free_gb > 0.0 && hw.free_gb < stems::NEEDED_GB;
+    let note_color = if s.stems.error.is_some() {
+        c("#F87171")
+    } else {
+        p.muted
+    };
+    let note = s.stems.error.clone().unwrap_or_else(|| {
+        if ready {
+            format!("Entorno listo en {}", s.stems.base.display())
+        } else {
+            s.stems.note.clone()
+        }
+    });
+    InstallInfo {
+        label: if ready {
+            "Listo"
+        } else if busy {
+            "Instalando"
+        } else {
+            "Pendiente"
+        },
+        color: if ready {
+            p.teal
+        } else if busy {
+            p.accent
+        } else {
+            p.muted
+        },
+        space,
+        tight: hw.free_gb > 0.0 && hw.free_gb < stems::NEEDED_GB,
+        note,
+        note_color,
+    }
+}
 
-    let steps = row()
+fn install_header(p: &Pal, info: &InstallInfo) -> El {
+    row()
+        .w_full()
+        .gap(8.0)
+        .items_center()
+        .child(
+            text("Configurar motor de separación de stems")
+                .font(type_::TITLE)
+                .color(p.text),
+        )
+        .child(badge("1 sola vez", p.muted))
+        .child(el().grow(1.0))
+        .child(badge(info.label, info.color))
+}
+
+/// Hardware, space and the progress bar of the install.
+fn install_specs(s: &State, p: &Pal, info: &InstallInfo) -> El {
+    let hw = &s.stems.hw;
+    let ready = s.stems.installed();
+    let amber = c("#F59E0B");
+    col()
+        .w_full()
+        .gap(7.0)
+        .padding(12.0)
+        .radius(10.0)
+        .fill(p.group)
+        .child(spec_row(
+            p,
+            "Hardware",
+            format!("{} · {}", hw.ram_label(), hw.gpu_label()),
+            p.text,
+        ))
+        .child(spec_row(p, "Aceleración", hw.accel_label(), p.text))
+        .child(spec_row(
+            p,
+            "Espacio",
+            info.space.clone(),
+            if info.tight { amber } else { p.text },
+        ))
+        .child(
+            text("Aceleración automática solo con DirectML (experimental). ROCm exige un PyTorch ROCm instalado a mano.")
+                .font(type_::MONO_CAPTION)
+                .color(p.subtle),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(10.0)
+                .items_center()
+                .child(
+                    text(info.note.clone())
+                        .font(type_::MONO_CAPTION)
+                        .color(info.note_color)
+                        .truncate(),
+                )
+                .child(el().grow(1.0))
+                .child(
+                    text(format!("{:.0}%", if ready { 100.0 } else { s.stems.pct }))
+                        .font(type_::MONO_CAPTION)
+                        .color(if ready { p.teal } else { p.text }),
+                ),
+        )
+        .child(progress_bar(
+            p,
+            if ready { 1.0 } else { s.stems.pct / 100.0 },
+            6.0,
+        ))
+}
+
+fn install_steps(s: &State, p: &Pal) -> El {
+    row()
         .w_full()
         .gap(8.0)
         .items_center()
@@ -2475,21 +2630,52 @@ fn install_panel(s: &State, p: &Pal) -> El {
             3,
             "Catálogo JSON",
             "Modelos disponibles",
-        ));
+        ))
+}
 
-    let note_color = if s.stems.error.is_some() {
-        c("#F87171")
-    } else {
-        p.muted
-    };
-    let note = s.stems.error.clone().unwrap_or_else(|| {
-        if ready {
-            format!("Entorno listo en {}", s.stems.base.display())
-        } else {
-            s.stems.note.clone()
-        }
-    });
+/// Shortcut for people who already have a ROCm audio-separator venv.
+fn install_existing(p: &Pal) -> El {
+    row()
+        .w_full()
+        .gap(10.0)
+        .items_center()
+        .child(
+            outlined(p, "stems-existing", "Usar entorno existente…").on_press_tx(
+                |s: &mut State, tx: &mut Tx| {
+                    let options = FileDialogOptions {
+                        title: "Carpeta del venv con audio-separator".into(),
+                        directory: Some(s.stems.base.clone()),
+                        file_name: None,
+                        filters: Vec::new(),
+                        add_to_recent: true,
+                    };
+                    tx.open_folder(options, |s: &mut State, result, _tx| match result {
+                        Ok(Some(path)) => {
+                            if s.stems.adopt(path.clone()) {
+                                s.settings.stem_env = Some(path);
+                                s.settings.save();
+                                s.stems.open();
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(e) => s.stems.error = Some(format!("Diálogo: {e}")),
+                    });
+                },
+            ),
+        )
+        .child(
+            text("¿Ya instalaste audio-separator con ROCm? Elige su venv.")
+                .font(type_::MONO_CAPTION)
+                .color(p.subtle)
+                .grow(1.0)
+                .truncate(),
+        )
+}
 
+/// Cache folder, cancel and the install/close button.
+fn install_actions(s: &State, p: &Pal) -> El {
+    let ready = s.stems.installed();
+    let busy = s.stems.busy;
     let folder = el()
         .key("stems-folder")
         .role("button")
@@ -2523,7 +2709,6 @@ fn install_panel(s: &State, p: &Pal) -> El {
                 .font(type_::BODY)
                 .color(p.text),
         );
-
     let primary_button = if ready {
         primary(p, "stems-install-close", "Cerrar").on_press(|s: &mut State| s.stems.close())
     } else if busy {
@@ -2537,134 +2722,14 @@ fn install_panel(s: &State, p: &Pal) -> El {
     } else {
         outlined(p, "stems-install-later", "Ahora no").on_press(|s: &mut State| s.stems.close())
     };
-
-    el()
-        .key("stems-install-overlay")
-        .role("dialog")
-        .label("Configurar motor de separación de stems")
-        .absolute(0.0, 0.0)
+    row()
         .w_full()
-        .h_full()
-        .fill(Color::BLACK.alpha(0.55))
-        .center()
-        .child(
-            col()
-                .w(720.0)
-                .padding(18.0)
-                .gap(12.0)
-                .radius(14.0)
-                .fill(p.card)
-                .border(1.0, p.line)
-                .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .items_center()
-                        .child(
-                            text("Configurar motor de separación de stems")
-                                .font(type_::TITLE)
-                                .color(p.text),
-                        )
-                        .child(badge("1 sola vez", p.muted))
-                        .child(el().grow(1.0))
-                        .child(badge(state_label, state_color)),
-                )
-                .child(
-                    col()
-                        .gap(2.0)
-                        .child(
-                            text("StemRuner instalará un Python 3.11 portable y un entorno aislado con python-audio-separator.")
-                                .font(type_::MONO_CAPTION)
-                                .color(p.muted),
-                        )
-                        .child(
-                            text("No modifica tu sistema ni requiere abrir una consola.")
-                                .font(type_::MONO_CAPTION)
-                                .color(p.muted),
-                        ),
-                )
-                .child(
-                    col()
-                        .w_full()
-                        .gap(7.0)
-                        .padding(12.0)
-                        .radius(10.0)
-                        .fill(p.group)
-                        .child(spec_row(p, "Hardware", format!("{} · {}", hw.ram_label(), hw.gpu_label()), p.text))
-                        .child(spec_row(p, "Aceleración", hw.accel_label(), p.text))
-                        .child(spec_row(p, "Espacio", space, if tight { amber } else { p.text }))
-                        .child(
-                            text("Aceleración automática solo con DirectML (experimental). ROCm exige un PyTorch ROCm instalado a mano.")
-                                .font(type_::MONO_CAPTION)
-                                .color(p.subtle),
-                        )
-                        .child(
-                            row()
-                                .w_full()
-                                .gap(10.0)
-                                .items_center()
-                                .child(text(note).font(type_::MONO_CAPTION).color(note_color).truncate())
-                                .child(el().grow(1.0))
-                                .child(
-                                    text(format!("{:.0}%", if ready { 100.0 } else { s.stems.pct }))
-                                        .font(type_::MONO_CAPTION)
-                                        .color(if ready { p.teal } else { p.text }),
-                                ),
-                        )
-                        .child(progress_bar(p, if ready { 1.0 } else { s.stems.pct / 100.0 }, 6.0)),
-                )
-                .child(steps)
-                .child(
-                    row()
-                        .w_full()
-                        .gap(10.0)
-                        .items_center()
-                        .child(
-                            outlined(p, "stems-existing", "Usar entorno existente…").on_press_tx(
-                                |s: &mut State, tx: &mut Tx| {
-                                    let options = FileDialogOptions {
-                                        title: "Carpeta del venv con audio-separator".into(),
-                                        directory: Some(s.stems.base.clone()),
-                                        file_name: None,
-                                        filters: Vec::new(),
-                                        add_to_recent: true,
-                                    };
-                                    tx.open_folder(options, |s: &mut State, result, _tx| {
-                                        match result {
-                                            Ok(Some(path)) => {
-                                                if s.stems.adopt(path.clone()) {
-                                                    s.settings.stem_env = Some(path);
-                                                    s.settings.save();
-                                                    s.stems.open();
-                                                }
-                                            }
-                                            Ok(None) => {}
-                                            Err(e) => s.stems.error = Some(format!("Diálogo: {e}")),
-                                        }
-                                    });
-                                },
-                            ),
-                        )
-                        .child(
-                            text("¿Ya instalaste audio-separator con ROCm? Elige su venv.")
-                                .font(type_::MONO_CAPTION)
-                                .color(p.subtle)
-                                .grow(1.0)
-                                .truncate(),
-                        ),
-                )
-                .child(el().h(2.0))
-                .child(
-                    row()
-                        .w_full()
-                        .gap(10.0)
-                        .items_center()
-                        .child(folder)
-                        .child(el().grow(1.0))
-                        .child(secondary)
-                        .child(primary_button),
-                ),
-        )
+        .gap(10.0)
+        .items_center()
+        .child(folder)
+        .child(el().grow(1.0))
+        .child(secondary)
+        .child(primary_button)
 }
 
 /// Catalog stem names come lowercase from the CLI; the design capitalizes them.
@@ -2819,6 +2884,76 @@ fn stem_state_label(state: StemState) -> &'static str {
 }
 
 fn separate_panel(s: &State, p: &Pal) -> El {
+    let v = sep_view(s, p);
+    let (cancel, open, start) = sep_buttons(s, p);
+    el().key("stems-separate-overlay")
+        .role("dialog")
+        .label("Separar stems")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(Color::BLACK.alpha(0.55))
+        .center()
+        .child(
+            col()
+                .w(860.0)
+                .padding(18.0)
+                .gap(12.0)
+                .radius(14.0)
+                .fill(p.card)
+                .border(1.0, p.line)
+                .child(sep_head(p, &v))
+                .child(
+                    text(v.env_line.clone())
+                        .font(type_::MONO_CAPTION)
+                        .color(p.muted),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .gap(16.0)
+                        .child(sep_models(p, &v))
+                        .child(sep_progress(p, &v)),
+                )
+                .child(el().h(2.0))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(10.0)
+                        .items_center()
+                        .child(
+                            text(v.hint.clone())
+                                .font(type_::MONO_CAPTION)
+                                .color(p.muted)
+                                .truncate(),
+                        )
+                        .child(el().grow(1.0))
+                        .child(cancel)
+                        .child(open)
+                        .child(start),
+                ),
+        )
+}
+
+/// Everything the separation dialog derives before drawing any of it.
+struct SepView {
+    song: String,
+    badge_label: String,
+    env_line: String,
+    models: Vec<El>,
+    filters: Vec<El>,
+    have: usize,
+    total: usize,
+    stem_rows: Vec<El>,
+    stems: usize,
+    pct: f32,
+    progress_note: String,
+    err_note: String,
+    timing: Option<String>,
+    hint: String,
+}
+
+fn sep_view(s: &State, p: &Pal) -> SepView {
     let song = s.song().map(library::Song::name).unwrap_or_default();
     let badge_label = s.clip.as_ref().map_or_else(
         || "FLAC".to_string(),
@@ -2925,7 +3060,35 @@ fn separate_panel(s: &State, p: &Pal) -> El {
     } else {
         format!("Modelo: {separator} · Puedes cerrar y seguir practicando")
     };
+    let env_line = if s.stems.env.is_some() {
+        format!(
+            "audio-separator · {} / {} ({})",
+            s.stems.hw.ram_label(),
+            s.stems.hw.gpu_label(),
+            s.stems.device_label()
+        )
+    } else {
+        "Entorno aún no instalado".to_string()
+    };
+    SepView {
+        song,
+        badge_label,
+        env_line,
+        models,
+        filters,
+        have,
+        total,
+        stem_rows,
+        stems: stems_list.len(),
+        pct: progress,
+        progress_note,
+        err_note,
+        timing,
+        hint,
+    }
+}
 
+fn sep_buttons(s: &State, p: &Pal) -> (El, El, El) {
     let cancel = outlined(p, "stems-separate-cancel", "Cancelar").on_press(|s: &mut State| {
         if s.stems.separating {
             s.stems.cancel();
@@ -2959,212 +3122,166 @@ fn separate_panel(s: &State, p: &Pal) -> El {
     } else {
         primary(p, "stems-separate-start", start_label).disabled(true)
     };
+    (cancel, open, start)
+}
 
-    let env_line = if s.stems.env.is_some() {
-        format!(
-            "audio-separator · {} / {} ({})",
-            s.stems.hw.ram_label(),
-            s.stems.hw.gpu_label(),
-            s.stems.device_label()
-        )
-    } else {
-        "Entorno aún no instalado".to_string()
-    };
-
-    el().key("stems-separate-overlay")
-        .role("dialog")
-        .label("Separar stems")
-        .absolute(0.0, 0.0)
+fn sep_head(p: &Pal, v: &SepView) -> El {
+    row()
         .w_full()
-        .h_full()
-        .fill(Color::BLACK.alpha(0.55))
-        .center()
+        .gap(8.0)
+        .items_center()
         .child(
-            col()
-                .w(860.0)
-                .padding(18.0)
-                .gap(12.0)
-                .radius(14.0)
-                .fill(p.card)
-                .border(1.0, p.line)
+            text(format!("Separar Stems · {}", v.song))
+                .font(type_::TITLE)
+                .color(p.text),
+        )
+        .child(badge(&v.badge_label, p.muted))
+        .child(el().grow(1.0))
+        .child(dot(p.teal))
+        .child(
+            text("Entorno listo")
+                .font(type_::MONO_CAPTION)
+                .color(p.teal),
+        )
+}
+
+/// Left column: the model catalog, its filters and the folder picker.
+fn sep_models(p: &Pal, v: &SepView) -> El {
+    col()
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(8.0)
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .items_center()
                 .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .items_center()
-                        .child(
-                            text(format!("Separar Stems · {song}"))
-                                .font(type_::TITLE)
-                                .color(p.text),
-                        )
-                        .child(badge(&badge_label, p.muted))
-                        .child(el().grow(1.0))
-                        .child(dot(p.teal))
-                        .child(
-                            text("Entorno listo")
-                                .font(type_::MONO_CAPTION)
-                                .color(p.teal),
-                        ),
+                    text("MODELOS DISPONIBLES")
+                        .font(type_::SECTION)
+                        .color(p.muted),
                 )
-                .child(text(env_line).font(type_::MONO_CAPTION).color(p.muted))
+                .child(el().grow(1.0))
                 .child(
-                    row()
-                        .w_full()
-                        .gap(16.0)
-                        .child(
-                            col()
-                                .grow(1.0)
-                                .min_h(0.0)
-                                .gap(8.0)
-                                .child(
-                                    row()
-                                        .w_full()
-                                        .gap(8.0)
-                                        .items_center()
-                                        .child(
-                                            text("MODELOS DISPONIBLES")
-                                                .font(type_::SECTION)
-                                                .color(p.muted),
-                                        )
-                                        .child(el().grow(1.0))
-                                        .child(
-                                            text(format!("{have} de {total} descargados"))
-                                                .font(type_::MONO_CAPTION)
-                                                .color(p.muted),
-                                        )
-                                        .child(
-                                            flat(p, "stems-models", "Usar modelos descargados…")
-                                                .on_press_tx(|s: &mut State, tx: &mut Tx| {
-                                                    let options = FileDialogOptions {
-                                                        title: "Elige un modelo ya descargado"
-                                                            .into(),
-                                                        directory: Some(s.stems.models_dir.clone()),
-                                                        file_name: None,
-                                                        filters: vec![(
-                                                            "Modelos".into(),
-                                                            ["ckpt", "onnx", "pth", "yaml", "th"]
-                                                                .map(String::from)
-                                                                .to_vec(),
-                                                        )],
-                                                        add_to_recent: true,
-                                                    };
-                                                    tx.open_file(
-                                                        options,
-                                                        |s: &mut State, result, _tx| match result {
-                                                            Ok(Some(file)) => {
-                                                                if let Some(dir) = file.parent() {
-                                                                    s.settings.stem_models =
-                                                                        Some(dir.to_path_buf());
-                                                                    s.settings.save();
-                                                                    s.stems.set_models_dir(
-                                                                        dir.to_path_buf(),
-                                                                    );
-                                                                }
-                                                            }
-                                                            Ok(None) => {}
-                                                            Err(e) => {
-                                                                s.stems.error =
-                                                                    Some(format!("Diálogo: {e}"))
-                                                            }
-                                                        },
-                                                    );
-                                                }),
-                                        )
-                                        .child(
-                                            text("-l --list_format json")
-                                                .font(type_::MONO_CAPTION)
-                                                .color(p.subtle),
-                                        ),
-                                )
-                                .child(row().gap(6.0).items_center().children(filters))
-                                .child(
-                                    col()
-                                        .w_full()
-                                        .min_h(0.0)
-                                        .max_h(330.0)
-                                        .gap(6.0)
-                                        .scroll(ScrollSpec::default())
-                                        .children(models),
-                                ),
-                        )
-                        .child(
-                            col()
-                                .w(270.0)
-                                .min_h(0.0)
-                                .gap(9.0)
-                                .padding(12.0)
-                                .radius(10.0)
-                                .fill(p.group)
-                                .border(1.0, p.line)
-                                .child(
-                                    row()
-                                        .w_full()
-                                        .items_center()
-                                        .child(text("Progreso").font(type_::LABEL).color(p.muted))
-                                        .child(el().grow(1.0))
-                                        .child(
-                                            text(format!("{progress:.0}%"))
-                                                .font(type_::MONO_CAPTION)
-                                                .color(p.text),
-                                        ),
-                                )
-                                .child(progress_bar(p, progress / 100.0, 6.0))
-                                .child(text(progress_note).font(type_::MONO_CAPTION).color(p.muted))
-                                .children(timing.map_or_else(Vec::new, |t| {
-                                    vec![
-                                        text(t)
-                                            .key("stems-estimate")
-                                            .font(type_::MONO_CAPTION)
-                                            .color(p.subtle),
-                                    ]
-                                }))
-                                .children(if err_note.is_empty() {
-                                    Vec::new()
-                                } else {
-                                    vec![
-                                        text(err_note)
-                                            .font(type_::MONO_CAPTION)
-                                            .color(c("#F87171")),
-                                    ]
-                                })
-                                .child(el().w_full().h(1.0).fill(p.line))
-                                .child(
-                                    row()
-                                        .w_full()
-                                        .items_center()
-                                        .child(
-                                            text("PISTAS RESULTANTES")
-                                                .font(type_::SECTION)
-                                                .color(p.muted),
-                                        )
-                                        .child(el().grow(1.0))
-                                        .child(
-                                            text(format!("{} stems · FLAC", stems_list.len()))
-                                                .font(type_::MONO_CAPTION)
-                                                .color(p.muted),
-                                        ),
-                                )
-                                .children(stem_rows),
-                        ),
+                    text(format!("{} de {} descargados", v.have, v.total))
+                        .font(type_::MONO_CAPTION)
+                        .color(p.muted),
                 )
-                .child(el().h(2.0))
                 .child(
-                    row()
-                        .w_full()
-                        .gap(10.0)
-                        .items_center()
-                        .child(
-                            text(hint)
-                                .font(type_::MONO_CAPTION)
-                                .color(p.muted)
-                                .truncate(),
-                        )
-                        .child(el().grow(1.0))
-                        .child(cancel)
-                        .child(open)
-                        .child(start),
+                    flat(p, "stems-models", "Usar modelos descargados…").on_press_tx(
+                        |s: &mut State, tx: &mut Tx| {
+                            let options = FileDialogOptions {
+                                title: "Elige un modelo ya descargado".into(),
+                                directory: Some(s.stems.models_dir.clone()),
+                                file_name: None,
+                                filters: vec![(
+                                    "Modelos".into(),
+                                    ["ckpt", "onnx", "pth", "yaml", "th"]
+                                        .map(String::from)
+                                        .to_vec(),
+                                )],
+                                add_to_recent: true,
+                            };
+                            tx.open_file(options, |s: &mut State, result, _tx| match result {
+                                Ok(Some(file)) => {
+                                    if let Some(dir) = file.parent() {
+                                        s.settings.stem_models = Some(dir.to_path_buf());
+                                        s.settings.save();
+                                        s.stems.set_models_dir(dir.to_path_buf());
+                                    }
+                                }
+                                Ok(None) => {}
+                                Err(e) => s.stems.error = Some(format!("Diálogo: {e}")),
+                            });
+                        },
+                    ),
+                )
+                .child(
+                    text("-l --list_format json")
+                        .font(type_::MONO_CAPTION)
+                        .color(p.subtle),
                 ),
         )
+        .child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .children(v.filters.iter().cloned()),
+        )
+        .child(
+            col()
+                .w_full()
+                .min_h(0.0)
+                .max_h(330.0)
+                .gap(6.0)
+                .scroll(ScrollSpec::default())
+                .children(v.models.iter().cloned()),
+        )
+}
+
+/// Right column: progress, error, timing and the resulting stems.
+fn sep_progress(p: &Pal, v: &SepView) -> El {
+    col()
+        .w(270.0)
+        .min_h(0.0)
+        .gap(9.0)
+        .padding(12.0)
+        .radius(10.0)
+        .fill(p.group)
+        .border(1.0, p.line)
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .child(text("Progreso").font(type_::LABEL).color(p.muted))
+                .child(el().grow(1.0))
+                .child(
+                    text(format!("{:.0}%", v.pct))
+                        .font(type_::MONO_CAPTION)
+                        .color(p.text),
+                ),
+        )
+        .child(progress_bar(p, v.pct / 100.0, 6.0))
+        .child(
+            text(v.progress_note.clone())
+                .font(type_::MONO_CAPTION)
+                .color(p.muted),
+        )
+        .children(v.timing.as_ref().map_or_else(Vec::new, |t| {
+            vec![
+                text(t)
+                    .key("stems-estimate")
+                    .font(type_::MONO_CAPTION)
+                    .color(p.subtle),
+            ]
+        }))
+        .children(if v.err_note.is_empty() {
+            Vec::new()
+        } else {
+            vec![
+                text(v.err_note.clone())
+                    .font(type_::MONO_CAPTION)
+                    .color(c("#F87171")),
+            ]
+        })
+        .child(el().w_full().h(1.0).fill(p.line))
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .child(
+                    text("PISTAS RESULTANTES")
+                        .font(type_::SECTION)
+                        .color(p.muted),
+                )
+                .child(el().grow(1.0))
+                .child(
+                    text(format!("{} stems · FLAC", v.stems))
+                        .font(type_::MONO_CAPTION)
+                        .color(p.muted),
+                ),
+        )
+        .children(v.stem_rows.iter().cloned())
 }
 
 /// Right-click menu on a song row: only the library entry, never the files.
