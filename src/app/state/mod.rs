@@ -153,13 +153,30 @@ impl Filter {
 
 impl Default for State {
     fn default() -> Self {
-        let settings = settings::Settings::load();
-        let mut stems = stems::Stems::default();
-        if let Some(dir) = &settings.stem_dir {
-            stems.set_base(dir.clone());
+        Self::blank()
+    }
+}
+
+impl State {
+    /// Loads the saved library and settings. A blank state never touches disk,
+    /// so tests and a failed save cannot overwrite the real files.
+    pub(crate) fn load() -> Self {
+        let mut s = Self::blank();
+        s.settings = settings::Settings::load();
+        if let Some(dir) = &s.settings.stem_dir {
+            s.stems.set_base(dir.clone());
         }
+        s.lib = Library::load();
+        s.wave_mode = s.settings.wave_mode;
+        s.gap = s.settings.gap;
+        s
+    }
+
+    fn blank() -> Self {
+        let settings = settings::Settings::default();
+        let stems = stems::Stems::default();
         let mut s = Self {
-            lib: Library::load(),
+            lib: Library::default(),
             clip: None,
             index: None,
             engine: None,

@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use rune::AppSpec;
 
 fn init() -> State {
-    let mut s = State::default();
+    let mut s = State::load();
     if let Some(dir) = &s.settings.stem_models {
         s.stems.set_models_dir(dir.clone());
     }

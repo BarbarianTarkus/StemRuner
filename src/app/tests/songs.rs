@@ -200,3 +200,23 @@ fn bulk_removal_deletes_every_marked_row() {
         .collect();
     assert_eq!(left, vec!["b.wav".to_string()]);
 }
+
+#[test]
+fn a_blank_state_never_writes_the_users_library() {
+    // Regression: this test used to wipe %APPDATA%\StemRuner\library.json because
+    // State::default() loaded the real file and bulk removal saved over it.
+    let mut s = State::default();
+    assert!(s.lib.path.is_none(), "a blank state owns no library file");
+    for name in ["a", "b"] {
+        s.lib.songs.push(library::Song {
+            path: PathBuf::from(format!("{name}.wav")),
+            fragments: Vec::new(),
+            secs: None,
+            added: 0,
+        });
+    }
+    s.song_sel = vec![0, 1];
+    s.bulk_remove_songs();
+    assert!(s.lib.songs.is_empty());
+    assert!(s.lib.path.is_none(), "saving a blank state stays in memory");
+}
