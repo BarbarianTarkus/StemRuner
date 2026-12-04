@@ -1,3 +1,7 @@
+#![forbid(unsafe_code)]
+// No console window next to the app in a release build (Windows).
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod app;
 mod audio;
 mod library;
