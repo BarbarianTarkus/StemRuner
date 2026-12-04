@@ -4,7 +4,6 @@ use super::*;
 pub(crate) fn overview(s: &State, p: &Pal, dark: bool) -> El {
     let (start, span) = s.view_range();
     let frags = overview_frags(s, dark);
-    let peers = s.clip.as_ref().map(|c| c.peaks.clone()).unwrap_or_default();
     row()
         .w_full()
         .px(10.0)
@@ -26,7 +25,7 @@ pub(crate) fn overview(s: &State, p: &Pal, dark: bool) -> El {
                         .child(el().grow(1.0))
                         .child(overview_zoom(s, p)),
                 )
-                .child(overview_nav(s, p, &frags, peers))
+                .child(overview_nav(s, p, &frags))
                 .child(overview_ruler(p, start, span)),
         )
 }
@@ -44,16 +43,16 @@ pub(crate) fn overview_frags(s: &State, dark: bool) -> Vec<(f64, f64, Color, Str
         .unwrap_or_default()
 }
 
-/// Left column: layout switch, or the clear-mute/solo action in multitrack.
+/// Left column: layout switch and waveform mode, or the clear-mute/solo action in multitrack.
 pub(crate) fn overview_gutter(s: &State, p: &Pal) -> El {
-    let gutter = col()
+    let mut gutter = col()
         .w(180.0)
         .min_w(180.0)
         .py(1.0)
         .gap(6.0)
         .child(text("CANALES · AUDIO").font(type_::SECTION).color(p.muted));
     if s.multi {
-        return gutter.child(
+        gutter = gutter.child(
             row()
                 .gap(6.0)
                 .items_center()
@@ -76,24 +75,54 @@ pub(crate) fn overview_gutter(s: &State, p: &Pal) -> El {
                         .child(text("Limpiar").font(type_::LABEL).color(p.text)),
                 ),
         );
+    } else {
+        let has_51 = s.clip.as_ref().is_some_and(|c| c.source_channels > 2);
+        let stereo = seg(p, "layout-stereo", "Stereo", !s.layout_51, true)
+            .on_press(|s: &mut State| s.set_layout_51(false));
+        let mut surround = seg(p, "layout-51", "5.1", s.layout_51, has_51);
+        if has_51 {
+            surround = surround.on_press(|s: &mut State| s.set_layout_51(true));
+        }
+        gutter = gutter.child(
+            row()
+                .padding(2.0)
+                .gap(2.0)
+                .radius(6.0)
+                .fill(p.group)
+                .border(1.0, p.line)
+                .child(stereo)
+                .child(surround),
+        );
     }
-    let has_51 = s.clip.as_ref().is_some_and(|c| c.source_channels > 2);
-    let stereo = seg(p, "layout-stereo", "Stereo", !s.layout_51, true)
-        .on_press(|s: &mut State| s.set_layout_51(false));
-    let mut surround = seg(p, "layout-51", "5.1", s.layout_51, has_51);
-    if has_51 {
-        surround = surround.on_press(|s: &mut State| s.set_layout_51(true));
+    gutter.child(wave_switch(s, p))
+}
+
+/// The waveform view modes: peaks, RMS core or the true min/max.
+fn wave_switch(s: &State, p: &Pal) -> El {
+    const MODES: [(settings::WaveMode, &str, &str); 3] = [
+        (settings::WaveMode::Peaks, "wave-peaks", "Picos"),
+        (settings::WaveMode::Rms, "wave-rms", "RMS"),
+        (settings::WaveMode::Detail, "wave-detail", "Detalle"),
+    ];
+    let mut group = row()
+        .key("wave-switch")
+        .role("group")
+        .label("Vista de la onda")
+        .padding(2.0)
+        .gap(2.0)
+        .radius(6.0)
+        .fill(p.group)
+        .border(1.0, p.line);
+    for (mode, key, label) in MODES {
+        group = group.child(
+            seg(p, key, label, s.wave_mode == mode, true)
+                .on_press(move |s: &mut State| s.set_wave_mode(mode)),
+        );
     }
-    gutter.child(
-        row()
-            .padding(2.0)
-            .gap(2.0)
-            .radius(6.0)
-            .fill(p.group)
-            .border(1.0, p.line)
-            .child(stereo)
-            .child(surround),
-    )
+    col()
+        .gap(4.0)
+        .child(text("ONDA").font(type_::SECTION).color(p.muted))
+        .child(group)
 }
 
 pub(crate) fn overview_legend(p: &Pal, frags: &[(f64, f64, Color, String)]) -> El {
@@ -157,12 +186,7 @@ pub(crate) fn overview_zoom(s: &State, p: &Pal) -> El {
 }
 
 /// The whole-song minimap: wave, fragment bands, view window and playhead.
-pub(crate) fn overview_nav(
-    s: &State,
-    p: &Pal,
-    frags: &[(f64, f64, Color, String)],
-    peers: Vec<f32>,
-) -> El {
+pub(crate) fn overview_nav(s: &State, p: &Pal, frags: &[(f64, f64, Color, String)]) -> El {
     let mut nav = el()
         .w_full()
         .h(20.0)
@@ -171,13 +195,16 @@ pub(crate) fn overview_nav(
         .fill(p.deep)
         .border(1.0, Color::WHITE.alpha(0.05));
     let d = s.duration();
+    let source = s
+        .clip
+        .as_ref()
+        .map(|c| (c.wave.clone(), c.samples.clone(), c.frames(), c.channels));
     if d > 0.0 {
         let frag_bands: Vec<(f64, f64, Color)> =
             frags.iter().map(|(a, b, c, _)| (*a, *b, *c)).collect();
         let (start, span) = s.view_range();
         let accent = p.accent;
-        let wave = p.subtle;
-        let buckets = peers.len().max(1) as f64;
+        let wave_color = p.subtle;
         let head_t = s.playhead;
         nav = nav
             .key("wave-nav")
@@ -214,15 +241,27 @@ pub(crate) fn overview_nav(
                     }
                     let mid = h * 0.5;
                     let cols = w.round().max(1.0) as usize;
-                    for col in 0..cols {
-                        let peak = peers
-                            .get((col as f64 / cols as f64 * buckets) as usize)
-                            .copied()
-                            .unwrap_or(0.0);
-                        let half = (peak * (mid - 2.0)).max(0.5);
-                        let x = col as f32 + 0.5;
-                        shape =
-                            shape.line([x, mid - half], [x, mid + half], 1.0, LineCap::Butt, wave);
+                    if let Some((wave, samples, frames, ch)) = &source {
+                        let scale = (mid - 2.0).max(0.5);
+                        let k = if wave.peak > 1e-6 {
+                            1.0 / wave.peak
+                        } else {
+                            0.0
+                        };
+                        let cols =
+                            columns(wave, samples, *ch, None, *frames, 0.0, *frames as f64, cols);
+                        for (i, col) in cols.iter().enumerate() {
+                            let level = col.min.abs().max(col.max.abs());
+                            let half = (level * k).clamp(0.0, 1.0) * scale;
+                            let x = i as f32 + 0.5;
+                            shape = shape.line(
+                                [x, mid - half.max(0.5)],
+                                [x, mid + half.max(0.5)],
+                                1.0,
+                                LineCap::Butt,
+                                wave_color,
+                            );
+                        }
                     }
                     for (fa, fb, color) in &frag_bands {
                         let x0 = (*fa / d) as f32 * w;

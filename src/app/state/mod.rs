@@ -62,6 +62,8 @@ pub(crate) struct State {
     pub view0: f64,
     /// Width of the waveform in points, as last laid out; labels and the pointer map into it.
     pub wave_w: f32,
+    /// How the waveform is drawn: peaks, RMS core or true min/max.
+    pub wave_mode: settings::WaveMode,
     /// Seconds from the view start to the point grabbed on the navigator.
     pub nav_off: Option<f64>,
     pub settings: settings::Settings,
@@ -185,6 +187,7 @@ impl Default for State {
             zoom: 1.0,
             view0: 0.0,
             wave_w: 0.0,
+            wave_mode: settings.wave_mode,
             nav_off: None,
             settings,
             capturing: None,

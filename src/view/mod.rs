@@ -131,6 +131,7 @@ mod separate;
 mod sidebar;
 mod theme;
 mod tracks;
+mod wave;
 
 pub(crate) use install::*;
 pub(crate) use overview::*;
@@ -139,6 +140,7 @@ pub(crate) use separate::*;
 pub(crate) use sidebar::*;
 pub(crate) use theme::*;
 pub(crate) use tracks::*;
+pub(crate) use wave::*;
 
 #[cfg(test)]
 mod tests {

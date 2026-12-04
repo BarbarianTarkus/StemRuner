@@ -228,11 +228,15 @@ explicit `-dark` variants, and anything else swaps `.light.` → `.dark.` per Co
 - **Text input** — fragment-name and tag fields: `control-track` fill, 8 px radius,
   padding 8 × 4, body type, secondary placeholder.
 - **Track card** — 10 px radius, clipped; overview row above the lanes with the channel
-  layout switch, fragment legend, zoom stepper, a 20 px navigation strip (click/drag to
-  scroll the view), and the timestamp ruler. Each lane canvas: 1 px peak columns in
-  the lane color, 0.5 px center line at 30% alpha, fragment bands at 16% alpha
-  with a 3 px accent strip, the A-B band (`primary` at 30% alpha, 2 px edges, 6 × 16 px
-  handles on the first lane), and a 2 px white playhead.
+  layout switch, the waveform view switch (`Picos` / `RMS` / `Detalle`, under the "ONDA"
+  label), fragment legend, zoom stepper, a 20 px navigation strip (click/drag to
+  scroll the view), and the timestamp ruler. Each lane canvas draws 1 px columns from the
+  cached min/max/RMS buckets (exact samples when a column is under one bucket), in the lane
+  color, scaled by the song peak, inside a 0.5 px center line at 30% alpha; fragment bands
+  at 16% alpha with a 3 px accent strip, the A-B band (`primary` at 30% alpha, 2 px edges,
+  6 × 16 px handles on the first lane), and a 2 px white playhead. The three views are
+  `Detalle` (default: true asymmetric min/max envelope), `RMS` (peak halo at 30% alpha with
+  a solid RMS core) and `Picos` (mirrored absolute peaks, single flat column).
 - **Dialog** — shortcuts overlay: 55% black scrim, centered 430 px card, 14 px radius,
   `card` fill, 1 px `card-border`, 16 px padding, rows of label + binding chip
   ("Pulsa una tecla…" while capturing), footer right-aligned "Restablecer" + active

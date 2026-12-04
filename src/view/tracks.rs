@@ -208,9 +208,9 @@ pub(crate) fn lane_wave(
                 p,
                 WaveArgs {
                     bands,
+                    wave: clip.wave.clone(),
                     samples: clip.samples.clone(),
                     frames: clip.frames(),
-                    gain: clip.gain,
                     rate: clip.sample_rate as f64,
                     channels: clip.channels,
                     pick: lane.pick,

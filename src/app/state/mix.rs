@@ -117,9 +117,9 @@ impl State {
                 [0.707, 0.0],
                 [0.0, 0.707],
             ];
-            let (samples, peaks) = (clip.chan_samples.clone(), clip.chan_peaks.clone());
+            let (samples, chan_waves) = (clip.chan_samples.clone(), clip.chan_waves.clone());
             for (c, name) in NAMES.iter().enumerate() {
-                let (Some(mono), Some(chan_peaks)) = (samples.get(c), peaks.get(c)) else {
+                let (Some(mono), Some(wave)) = (samples.get(c), chan_waves.get(c)) else {
                     continue;
                 };
                 self.chans.push(Lane {
@@ -129,9 +129,8 @@ impl State {
                         channels: 1,
                         source_channels: 1,
                         sample_rate: rate,
-                        peaks: chan_peaks.clone(),
-                        gain: audio::gain(mono),
-                        chan_peaks: Vec::new(),
+                        wave: wave.clone(),
+                        chan_waves: Vec::new(),
                         chan_samples: Vec::new(),
                     },
                     volume: 1.0,

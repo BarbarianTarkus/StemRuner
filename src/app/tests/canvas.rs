@@ -289,3 +289,32 @@ fn focusing_a_fragment_shorter_than_the_minimum_zoom_does_not_panic() {
     s.focus_range(0.05, 0.25);
     assert!(s.zoom.is_finite() && s.zoom > 0.0);
 }
+
+#[test]
+fn the_wave_switch_changes_and_keeps_the_mode() {
+    use crate::settings::WaveMode;
+    let mut rt = demo_rt();
+    rt.frame(0.0);
+    assert_eq!(
+        rt.state.wave_mode,
+        WaveMode::Detail,
+        "detail is the default"
+    );
+    assert!(rt.find("wave-switch").is_some(), "the switch is on screen");
+
+    click(&mut rt, "wave-rms");
+    assert_eq!(rt.state.wave_mode, WaveMode::Rms);
+    assert_eq!(
+        rt.state.settings.wave_mode,
+        WaveMode::Rms,
+        "the choice is saved"
+    );
+    assert!(rt.find("chan-wave-0").is_some(), "the wave is still drawn");
+
+    click(&mut rt, "wave-peaks");
+    assert_eq!(rt.state.wave_mode, WaveMode::Peaks);
+    assert_eq!(rt.state.settings.wave_mode, WaveMode::Peaks);
+
+    click(&mut rt, "wave-detail");
+    assert_eq!(rt.state.wave_mode, WaveMode::Detail);
+}

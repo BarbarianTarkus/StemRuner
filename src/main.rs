@@ -47,7 +47,7 @@ fn main() {
                     clip.sample_rate,
                     clip.secs(),
                     clip.samples.len() / clip.frames().max(1),
-                    clip.peaks.iter().copied().fold(0.0, f32::max),
+                    clip.wave.peak,
                     rms
                 );
                 match audio::Engine::open(clip.samples.clone(), clip.sample_rate, 1.0, None) {

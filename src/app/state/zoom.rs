@@ -46,6 +46,13 @@ impl State {
         self.view0 = 0.0;
     }
 
+    /// How the waveform is drawn, kept in the settings file.
+    pub(crate) fn set_wave_mode(&mut self, mode: settings::WaveMode) {
+        self.wave_mode = mode;
+        self.settings.wave_mode = mode;
+        self.settings.save();
+    }
+
     pub(crate) fn pan(&mut self, secs: f64) {
         let span = self.span();
         self.view0 = (self.view0 + secs).clamp(0.0, (self.duration() - span).max(0.0));

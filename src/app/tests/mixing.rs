@@ -49,15 +49,20 @@ fn a_surround_file_opens_six_channel_lanes_and_switches_back_to_stereo() {
     rt.frame(0.0);
     let frames = 4_410;
     let mono = |level: f32| Arc::new(vec![level; frames]);
+    let samples = Arc::new(vec![0.2; frames * 2]);
+    let chan_samples: Vec<Arc<Vec<f32>>> = (0..6).map(|c| mono(0.1 * (c + 1) as f32)).collect();
+    let chan_waves = chan_samples
+        .iter()
+        .map(|s| Arc::new(audio::Wave::of(s, 1, None)))
+        .collect();
     rt.state.clip = Some(audio::Clip {
-        samples: Arc::new(vec![0.2; frames * 2]),
+        wave: Arc::new(audio::Wave::of(&samples, 2, None)),
+        samples,
         channels: 2,
         source_channels: 6,
         sample_rate: 44_100,
-        peaks: vec![0.2; audio::PEAKS],
-        gain: 1.0,
-        chan_peaks: (0..6).map(|_| vec![0.2; audio::PEAKS]).collect(),
-        chan_samples: (0..6).map(|c| mono(0.1 * (c + 1) as f32)).collect(),
+        chan_waves,
+        chan_samples,
     });
     rt.state.layout_51 = true;
     rt.state.build_chans();

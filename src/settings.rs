@@ -14,6 +14,19 @@ pub const ACTIONS: [(&str, &str, &str); 6] = [
     ("settings", "Abrir los atajos", "K"),
 ];
 
+/// How the waveform is drawn.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WaveMode {
+    /// One solid column per pixel, the classic mirrored silhouette.
+    Peaks,
+    /// Peak halo with a solid RMS core.
+    Rms,
+    /// The true min and max of every column, asymmetric when the signal is.
+    #[default]
+    Detail,
+}
+
 #[derive(Clone, Serialize, Deserialize, Default)]
 pub struct Settings {
     /// Only the bindings the user changed, as (action, key).
@@ -22,6 +35,9 @@ pub struct Settings {
     /// Seconds of silence before the A-B loop starts again.
     #[serde(default)]
     pub gap: f32,
+    /// How the waveform is drawn.
+    #[serde(default)]
+    pub wave_mode: WaveMode,
     /// Folder holding the separation environment; `None` uses the default.
     #[serde(default)]
     pub stem_dir: Option<PathBuf>,

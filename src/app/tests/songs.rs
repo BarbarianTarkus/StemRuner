@@ -39,15 +39,19 @@ fn dropping_audio_files_adds_them_to_the_library() {
 }
 
 #[test]
-fn decodes_wav_to_stereo_with_peaks() {
+fn decodes_wav_to_stereo_with_wave() {
     let path = std::env::temp_dir().join("stemruner-test.wav");
     std::fs::write(&path, wav_bytes()).unwrap();
     let clip = audio::load(&path).unwrap();
     assert_eq!(clip.sample_rate, 8000);
     assert_eq!(clip.samples.len(), 2000 * 2, "mono is duplicated to stereo");
     assert!(clip.secs() > 0.2 && clip.secs() < 0.3, "{}", clip.secs());
-    assert_eq!(clip.peaks.len(), audio::PEAKS);
-    assert!(clip.peaks.iter().any(|p| *p > 0.3), "peaks carry the tone");
+    assert_eq!(clip.wave.len(), 2000usize.div_ceil(audio::BUCKET));
+    assert!(
+        (clip.wave.peak - 0.5).abs() < 0.02,
+        "peak {}",
+        clip.wave.peak
+    );
 }
 
 #[test]
