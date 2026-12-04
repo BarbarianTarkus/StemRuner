@@ -1509,7 +1509,7 @@ fn main_col(s: &State, p: &Pal, dark: bool) -> El {
         return root;
     }
     root = root
-        .child(header(s, p, dark))
+        .child(header(s, p))
         .child(tracks(s, p, dark))
         .child(practice(s, p));
     if !s.status.is_empty() {
@@ -1560,8 +1560,7 @@ fn minutes(secs: f64) -> String {
 }
 
 fn mode_switch(s: &State, p: &Pal) -> El {
-    let segment = |key: &'static str, on: bool, label: &'static str, count: usize| {
-        let multi = key == "mode-multi";
+    let segment = |key: &'static str, multi: bool, on: bool, label: &'static str, count: usize| {
         let mut button = row()
             .key(key)
             .role("button")
@@ -1604,12 +1603,17 @@ fn mode_switch(s: &State, p: &Pal) -> El {
         .radius(8.0)
         .fill(p.group)
         .border(1.0, p.line)
-        .child(segment("mode-normal", !s.multi, "Normal", 0))
-        .child(segment("mode-multi", s.multi, "Multitrack", s.stem_count))
+        .child(segment("mode-normal", false, !s.multi, "Normal", 0))
+        .child(segment(
+            "mode-multi",
+            true,
+            s.multi,
+            "Multitrack",
+            s.stem_count,
+        ))
 }
 
-fn header(s: &State, p: &Pal, dark: bool) -> El {
-    let _ = dark;
+fn header(s: &State, p: &Pal) -> El {
     let title = s
         .song()
         .map_or_else(|| "Sin canción".to_string(), |song| song.name());
@@ -1888,7 +1892,7 @@ fn mini(p: &Pal, key: &str, glyph: &str, name: &str) -> El {
         )
 }
 
-fn ab(p: &Pal, key: &str, label: &'static str, name: &str) -> El {
+fn ab(p: &Pal, key: &str, label: &'static str, mark_b: bool, name: &str) -> El {
     el().key(key.to_string())
         .role("button")
         .label(name.to_string())
@@ -1900,10 +1904,10 @@ fn ab(p: &Pal, key: &str, label: &'static str, name: &str) -> El {
         .border(1.0, Color::WHITE.alpha(0.05))
         .hover_fill(p.accent.alpha(0.2))
         .on_press(move |s: &mut State| {
-            if label == "A" {
-                s.mark_a();
-            } else {
+            if mark_b {
                 s.mark_b();
+            } else {
+                s.mark_a();
             }
         })
         .child(
@@ -1978,8 +1982,8 @@ fn transport(s: &State, p: &Pal) -> El {
             ICON_REPEAT,
         ));
     let right = vec![
-        ab(p, "set-a", "A", "Marcar el punto A en el cursor"),
-        ab(p, "set-b", "B", "Marcar el punto B en el cursor"),
+        ab(p, "set-a", "A", false, "Marcar el punto A en el cursor"),
+        ab(p, "set-b", "B", true, "Marcar el punto B en el cursor"),
         cut_key,
         loop_key,
     ];
@@ -2939,6 +2943,7 @@ fn separate_panel(s: &State, p: &Pal) -> El {
 struct SepView {
     song: String,
     badge_label: String,
+    ready: bool,
     env_line: String,
     models: Vec<El>,
     filters: Vec<El>,
@@ -3073,6 +3078,7 @@ fn sep_view(s: &State, p: &Pal) -> SepView {
     SepView {
         song,
         badge_label,
+        ready: s.stems.env.is_some(),
         env_line,
         models,
         filters,
@@ -3137,11 +3143,15 @@ fn sep_head(p: &Pal, v: &SepView) -> El {
         )
         .child(badge(&v.badge_label, p.muted))
         .child(el().grow(1.0))
-        .child(dot(p.teal))
+        .child(dot(if v.ready { p.teal } else { p.muted }))
         .child(
-            text("Entorno listo")
-                .font(type_::MONO_CAPTION)
-                .color(p.teal),
+            text(if v.ready {
+                "Entorno listo"
+            } else {
+                "Entorno sin instalar"
+            })
+            .font(type_::MONO_CAPTION)
+            .color(if v.ready { p.teal } else { p.muted }),
         )
 }
 

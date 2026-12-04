@@ -166,15 +166,17 @@ pub fn date_label(at: u64) -> String {
 
 /// Days since 1970-01-01 to (year, month, day); Howard Hinnant's civil_from_days.
 fn civil(days: u64) -> (i64, u32, u32) {
-    let z = days as i64 + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u64;
+    // u64 days are never before 1970, so the era is always non-negative
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let doe = z - era * 146_097;
     let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe as i64 + era * 400;
+    let y = yoe as i64 + era as i64 * 400;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
     let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
     let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    // January and February belong to the previous year in this algorithm
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
@@ -189,6 +191,13 @@ mod tests {
         assert_eq!(date_label(now() - 86_400), "Ayer");
         // 2007-09-02
         assert_eq!(date_label(1_188_691_200), "2 sep");
+    }
+
+    #[test]
+    fn civil_dates_match_the_calendar() {
+        assert_eq!(civil(0), (1970, 1, 1));
+        assert_eq!(civil(19_723), (2024, 1, 1));
+        assert_eq!(civil(18_321), (2020, 2, 29));
     }
 
     #[test]

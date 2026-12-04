@@ -947,13 +947,11 @@ fn install_worker(
             let mut cmd = Command::new("curl.exe");
             cmd.args(["-L", "-#", "--fail", "--retry", "2", "-o"]);
             cmd.arg(&tar).arg(PYTHON_URL);
-            let mut last = 0.0;
             let r = stream(cmd, &cancel, |line| {
                 if let Some(p) = percent(line) {
-                    last = 0.35 * p / 100.0;
                     let _ = tx.send(Msg::Progress(
                         0,
-                        last,
+                        35.0 * p / 100.0,
                         format!("Descargando Python {PYTHON_VERSION} portable… {p:.0}%"),
                     ));
                 }
@@ -1039,15 +1037,18 @@ fn install_worker(
     };
     let models = parse_catalog(&raw);
     let dir = models_dir;
-    let _ = std::fs::create_dir_all(&dir);
-    let _ = std::fs::write(dir.join("catalog.json"), &raw);
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        return fail(&tx, format!("No se pudo crear {}: {e}", dir.display()));
+    }
+    if let Err(e) = std::fs::write(dir.join("catalog.json"), &raw) {
+        return fail(&tx, format!("No se pudo guardar el catálogo: {e}"));
+    }
     let info = EnvInfo {
         variant: variant.into(),
         created: std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs()),
     };
-    let _ = std::fs::create_dir_all(&dir);
     let json = match serde_json::to_vec_pretty(&info) {
         Ok(json) => json,
         Err(e) => return fail(&tx, format!("No se pudo guardar el entorno: {e}")),
@@ -1351,7 +1352,7 @@ pub fn parse_catalog(raw: &str) -> Vec<Model> {
             continue;
         };
         for (friendly, info) in infos {
-            let Some(filename) = info.filename.filter(|f| !f.is_empty()) else {
+            let Some(filename) = info.filename.filter(|f| safe_filename(f)) else {
                 continue;
             };
             let mut stems = info.stems;
@@ -1377,6 +1378,14 @@ pub fn parse_catalog(raw: &str) -> Vec<Model> {
         }
     }
     out
+}
+
+/// Catalog entries are plain file names: anything that could leave the models dir is dropped.
+fn safe_filename(name: &str) -> bool {
+    std::path::Path::new(name)
+        .file_name()
+        .and_then(|f| f.to_str())
+        == Some(name)
 }
 
 fn infer_stems(filename: &str) -> &'static [&'static str] {
@@ -1515,6 +1524,18 @@ mod tests {
         let raw = format!("loading something…\n{SAMPLE}");
         assert_eq!(parse_catalog(&raw).len(), 2);
         assert!(parse_catalog("not json").is_empty());
+    }
+
+    #[test]
+    fn catalog_drops_entries_that_point_outside_the_models_dir() {
+        let raw = r#"{"MDX": {
+            "Evil": {"filename": "../../evil.yaml", "stems": ["Vocals"]},
+            "Absolute": {"filename": "C:\\evil.yaml", "stems": ["Vocals"]},
+            "Ok": {"filename": "ok.yaml", "stems": ["Vocals"]}
+        }}"#;
+        let models = parse_catalog(raw);
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].filename, "ok.yaml");
     }
 
     #[test]
