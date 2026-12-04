@@ -1,0 +1,473 @@
+use super::*;
+
+pub(crate) fn separate_panel(s: &State, p: &Pal) -> El {
+    let v = sep_view(s, p);
+    let (cancel, open, start) = sep_buttons(s, p);
+    el().key("stems-separate-overlay")
+        .role("dialog")
+        .label("Separar stems")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(Color::BLACK.alpha(0.55))
+        .center()
+        .child(
+            col()
+                .w(860.0)
+                .padding(18.0)
+                .gap(12.0)
+                .radius(14.0)
+                .fill(p.card)
+                .border(1.0, p.line)
+                .child(sep_head(p, &v))
+                .child(
+                    text(v.env_line.clone())
+                        .font(type_::MONO_CAPTION)
+                        .color(p.muted),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .gap(16.0)
+                        .child(sep_models(p, &v))
+                        .child(sep_progress(p, &v)),
+                )
+                .child(el().h(2.0))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(10.0)
+                        .items_center()
+                        .child(
+                            text(v.hint.clone())
+                                .font(type_::MONO_CAPTION)
+                                .color(p.muted)
+                                .truncate(),
+                        )
+                        .child(el().grow(1.0))
+                        .child(cancel)
+                        .child(open)
+                        .child(start),
+                ),
+        )
+}
+
+/// Everything the separation dialog derives before drawing any of it.
+pub(crate) struct SepView {
+    song: String,
+    badge_label: String,
+    ready: bool,
+    env_line: String,
+    models: Vec<El>,
+    filters: Vec<El>,
+    have: usize,
+    total: usize,
+    stem_rows: Vec<El>,
+    stems: usize,
+    pct: f32,
+    progress_note: String,
+    err_note: String,
+    timing: Option<String>,
+    hint: String,
+}
+
+pub(crate) fn sep_view(s: &State, p: &Pal) -> SepView {
+    let song = s.song().map(library::Song::name).unwrap_or_default();
+    let badge_label = s.clip.as_ref().map_or_else(
+        || "FLAC".to_string(),
+        |clip| format!("{:.1} kHz · FLAC", clip.sample_rate as f32 / 1000.0),
+    );
+    let models: Vec<El> = s
+        .stems
+        .visible_models()
+        .iter()
+        .map(|m| model_row(s, p, m))
+        .collect();
+    let (have, total) = s.stems.cached_count();
+    let filters: Vec<El> = StemFilter::ALL
+        .iter()
+        .map(|f| {
+            let f = *f;
+            let on = s.stems.filter == f;
+            let mut b = tag_chip(p, format!("stem-filter-{}", f.label()), f.label(), on);
+            b = b.on_press(move |s: &mut State| s.stems.filter = f);
+            b
+        })
+        .collect();
+    let separator = s
+        .stems
+        .model()
+        .map(|m| m.filename.clone())
+        .unwrap_or_else(|| "—".into());
+    let stems_list: Vec<(String, StemState)> = if s.stems.sep_stems.is_empty() {
+        s.stems
+            .model()
+            .map(|m| {
+                m.stems
+                    .iter()
+                    .map(|n| (n.clone(), StemState::Queued))
+                    .collect()
+            })
+            .unwrap_or_default()
+    } else {
+        s.stems.sep_stems.clone()
+    };
+    let stem_rows: Vec<El> = stems_list
+        .iter()
+        .map(|(name, state)| {
+            let color = match state {
+                StemState::Done => p.teal,
+                StemState::Working => p.accent,
+                StemState::Queued => p.muted,
+            };
+            row()
+                .w_full()
+                .items_center()
+                .gap(8.0)
+                .child(dot(color))
+                .child(text(cap_first(name)).font(type_::BODY).color(p.text))
+                .child(el().grow(1.0))
+                .child(
+                    text(stem_state_label(*state))
+                        .font(type_::MONO_CAPTION)
+                        .color(color),
+                )
+        })
+        .collect();
+    let progress = if s.stems.separating {
+        s.stems.sep_pct
+    } else if !s.stems.outputs.is_empty() {
+        100.0
+    } else {
+        0.0
+    };
+    let progress_note = if s.stems.sep_note.is_empty() {
+        "Listo para empezar.".to_string()
+    } else {
+        s.stems.sep_note.clone()
+    };
+    let err_note = s.stems.error.clone().unwrap_or_default();
+    let timing = if s.stems.separating {
+        match (s.stems.sep_elapsed(), s.stems.sep_est) {
+            (Some(t), Some(total)) => Some(format!("{} / ~{}", minutes(t), minutes(total))),
+            (Some(t), None) => Some(minutes(t)),
+            _ => None,
+        }
+    } else if s.stems.outputs.is_empty() && err_note.is_empty() {
+        Some(s.stems.estimate(s.duration()).map_or_else(
+            || "Primera vez con este modelo".to_string(),
+            |e| {
+                let runs = if e.runs == 1 {
+                    "1 ejecución".to_string()
+                } else {
+                    format!("{} ejecuciones", e.runs)
+                };
+                format!("≈ {} · {runs}", minutes(e.secs))
+            },
+        ))
+    } else {
+        None
+    };
+    let hint = if s.stems.separating {
+        "Puedes cerrar y seguir practicando.".to_string()
+    } else if !s.stems.outputs.is_empty() {
+        format!(
+            "Modelo: {separator} · {} pistas escritas",
+            s.stems.outputs.len()
+        )
+    } else {
+        format!("Modelo: {separator} · Puedes cerrar y seguir practicando")
+    };
+    let env_line = if s.stems.env.is_some() {
+        format!(
+            "audio-separator · {} / {} ({})",
+            s.stems.hw.ram_label(),
+            s.stems.hw.gpu_label(),
+            s.stems.device_label()
+        )
+    } else {
+        "Entorno aún no instalado".to_string()
+    };
+    SepView {
+        song,
+        badge_label,
+        ready: s.stems.env.is_some(),
+        env_line,
+        models,
+        filters,
+        have,
+        total,
+        stem_rows,
+        stems: stems_list.len(),
+        pct: progress,
+        progress_note,
+        err_note,
+        timing,
+        hint,
+    }
+}
+
+pub(crate) fn sep_buttons(s: &State, p: &Pal) -> (El, El, El) {
+    let cancel = outlined(p, "stems-separate-cancel", "Cancelar").on_press(|s: &mut State| {
+        if s.stems.separating {
+            s.stems.cancel();
+        } else {
+            s.stems.close();
+        }
+    });
+    let open = if s.stems.outputs.is_empty() {
+        outlined(p, "stems-open", "Abrir carpeta de stems").disabled(true)
+    } else {
+        outlined(p, "stems-open", "Abrir carpeta de stems").on_press(|s: &mut State| {
+            if let Some(path) = s.stems.outputs.first() {
+                crate::reveal(path, false);
+            }
+        })
+    };
+    let can_start = !s.stems.separating && s.song().is_some() && s.stems.model().is_some();
+    let start_label = if s.stems.separating {
+        "Separando…"
+    } else if s.stems.outputs.is_empty() {
+        "Iniciar separación"
+    } else {
+        "Separar otra vez"
+    };
+    let start = if can_start {
+        primary(p, "stems-separate-start", start_label).on_press(|s: &mut State| {
+            if let Some(path) = s.song().map(|song| song.path.clone()) {
+                s.stems.separate(&path, s.duration());
+            }
+        })
+    } else {
+        primary(p, "stems-separate-start", start_label).disabled(true)
+    };
+    (cancel, open, start)
+}
+
+pub(crate) fn sep_head(p: &Pal, v: &SepView) -> El {
+    row()
+        .w_full()
+        .gap(8.0)
+        .items_center()
+        .child(
+            text(format!("Separar Stems · {}", v.song))
+                .font(type_::TITLE)
+                .color(p.text),
+        )
+        .child(badge(&v.badge_label, p.muted))
+        .child(el().grow(1.0))
+        .child(dot(if v.ready { p.teal } else { p.muted }))
+        .child(
+            text(if v.ready {
+                "Entorno listo"
+            } else {
+                "Entorno sin instalar"
+            })
+            .font(type_::MONO_CAPTION)
+            .color(if v.ready { p.teal } else { p.muted }),
+        )
+}
+
+/// Left column: the model catalog, its filters and the folder picker.
+pub(crate) fn sep_models(p: &Pal, v: &SepView) -> El {
+    col()
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(8.0)
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .items_center()
+                .child(
+                    text("MODELOS DISPONIBLES")
+                        .font(type_::SECTION)
+                        .color(p.muted),
+                )
+                .child(el().grow(1.0))
+                .child(
+                    text(format!("{} de {} descargados", v.have, v.total))
+                        .font(type_::MONO_CAPTION)
+                        .color(p.muted),
+                )
+                .child(
+                    flat(p, "stems-models", "Usar modelos descargados…").on_press_tx(
+                        |s: &mut State, tx: &mut Tx| {
+                            let options = FileDialogOptions {
+                                title: "Elige un modelo ya descargado".into(),
+                                directory: Some(s.stems.models_dir.clone()),
+                                file_name: None,
+                                filters: vec![(
+                                    "Modelos".into(),
+                                    ["ckpt", "onnx", "pth", "yaml", "th"]
+                                        .map(String::from)
+                                        .to_vec(),
+                                )],
+                                add_to_recent: true,
+                            };
+                            tx.open_file(options, |s: &mut State, result, _tx| match result {
+                                Ok(Some(file)) => {
+                                    if let Some(dir) = file.parent() {
+                                        s.settings.stem_models = Some(dir.to_path_buf());
+                                        s.settings.save();
+                                        s.stems.set_models_dir(dir.to_path_buf());
+                                    }
+                                }
+                                Ok(None) => {}
+                                Err(e) => s.stems.error = Some(format!("Diálogo: {e}")),
+                            });
+                        },
+                    ),
+                )
+                .child(
+                    text("-l --list_format json")
+                        .font(type_::MONO_CAPTION)
+                        .color(p.subtle),
+                ),
+        )
+        .child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .children(v.filters.iter().cloned()),
+        )
+        .child(
+            col()
+                .w_full()
+                .min_h(0.0)
+                .max_h(330.0)
+                .gap(6.0)
+                .scroll(ScrollSpec::default())
+                .children(v.models.iter().cloned()),
+        )
+}
+
+/// Right column: progress, error, timing and the resulting stems.
+pub(crate) fn sep_progress(p: &Pal, v: &SepView) -> El {
+    col()
+        .w(270.0)
+        .min_h(0.0)
+        .gap(9.0)
+        .padding(12.0)
+        .radius(10.0)
+        .fill(p.group)
+        .border(1.0, p.line)
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .child(text("Progreso").font(type_::LABEL).color(p.muted))
+                .child(el().grow(1.0))
+                .child(
+                    text(format!("{:.0}%", v.pct))
+                        .font(type_::MONO_CAPTION)
+                        .color(p.text),
+                ),
+        )
+        .child(progress_bar(p, v.pct / 100.0, 6.0))
+        .child(
+            text(v.progress_note.clone())
+                .font(type_::MONO_CAPTION)
+                .color(p.muted),
+        )
+        .children(v.timing.as_ref().map_or_else(Vec::new, |t| {
+            vec![
+                text(t)
+                    .key("stems-estimate")
+                    .font(type_::MONO_CAPTION)
+                    .color(p.subtle),
+            ]
+        }))
+        .children(if v.err_note.is_empty() {
+            Vec::new()
+        } else {
+            vec![
+                text(v.err_note.clone())
+                    .font(type_::MONO_CAPTION)
+                    .color(c("#F87171")),
+            ]
+        })
+        .child(el().w_full().h(1.0).fill(p.line))
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .child(
+                    text("PISTAS RESULTANTES")
+                        .font(type_::SECTION)
+                        .color(p.muted),
+                )
+                .child(el().grow(1.0))
+                .child(
+                    text(format!("{} stems · FLAC", v.stems))
+                        .font(type_::MONO_CAPTION)
+                        .color(p.muted),
+                ),
+        )
+        .children(v.stem_rows.iter().cloned())
+}
+
+/// Right-click menu on a song row: only the library entry, never the files.
+pub(crate) fn song_menu(s: &State, p: &Pal, i: usize) -> El {
+    let song = &s.lib.songs[i];
+    let path = song.path.clone();
+    let stems_dir = s
+        .stems
+        .stem_files(&path)
+        .first()
+        .and_then(|(_, file)| file.parent().map(|d| d.to_path_buf()));
+
+    let mut panel = col()
+        .key("song-menu")
+        .role("menu")
+        .label(song.name())
+        .anchored(format!("song-{i}"), Side::Left, Align::Start, 6.0)
+        .w(248.0)
+        .padding(6.0)
+        .gap(2.0)
+        .radius(10.0)
+        .fill(p.card)
+        .border(1.0, p.line)
+        .child(
+            menuitem(p, "song-menu-remove", "Eliminar de la biblioteca", true)
+                .on_press(move |s: &mut State| s.remove_song(i)),
+        )
+        .child(
+            menuitem(
+                p,
+                "song-menu-reveal",
+                "Abrir canción en el Explorador",
+                true,
+            )
+            .on_press(move |s: &mut State| {
+                if let Some(song) = s.lib.songs.get(i) {
+                    crate::reveal(&song.path, true);
+                }
+                s.song_menu = None;
+            }),
+        );
+    panel = match stems_dir {
+        Some(dir) => panel.child(
+            menuitem(p, "song-menu-stems", "Abrir carpeta de stems", true).on_press(
+                move |s: &mut State| {
+                    crate::reveal(&dir, false);
+                    s.song_menu = None;
+                },
+            ),
+        ),
+        None => panel.child(menuitem(
+            p,
+            "song-menu-stems",
+            "Abrir carpeta de stems",
+            false,
+        )),
+    };
+
+    el().key("song-menu-layer")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(Color::BLACK.alpha(0.001))
+        .on_press(|s: &mut State| s.song_menu = None)
+        .child(panel)
+}

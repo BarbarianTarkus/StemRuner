@@ -1,0 +1,297 @@
+use super::*;
+
+/// The mock's 24×24 SVG paths, stroked with `line_icon`.
+pub(crate) const ICON_METRONOME: &str = "M12 3v18M12 3l7 18H5L12 3ZM12 11l4-4";
+pub(crate) const ICON_REPEAT: &str =
+    "M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3";
+pub(crate) const ICON_TRASH: &str =
+    "M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6";
+pub(crate) const ICON_X: &str = "M6 6l12 12M6 18L18 6";
+
+/// The one filled button: playing, closing a dialog.
+pub(crate) fn primary(p: &Pal, key: impl Into<String>, label: &str) -> El {
+    el().key(key)
+        .role("button")
+        .label(label)
+        .px(14.0)
+        .py(8.0)
+        .radius(9.0)
+        .fill(p.accent)
+        .hover_fill(p.accent.alpha(0.88))
+        .press_fill(p.accent.alpha(0.76))
+        .child(text(label).font(type_::BODY).color(Color::WHITE))
+}
+
+/// A button that is a border and a hover, like the mock's secondary actions.
+pub(crate) fn outlined(p: &Pal, key: impl Into<String>, label: &str) -> El {
+    el().key(key)
+        .role("button")
+        .label(label)
+        .px(12.0)
+        .py(8.0)
+        .radius(9.0)
+        .fill(p.card)
+        .border(1.0, p.line)
+        .hover_fill(p.group)
+        .press_fill(p.group)
+        .child(text(label).font(type_::BODY).color(p.text))
+}
+
+/// A button with no background of its own, for inside a group.
+pub(crate) fn flat(p: &Pal, key: impl Into<String>, label: &str) -> El {
+    el().key(key)
+        .role("button")
+        .label(label)
+        .px(9.0)
+        .py(4.0)
+        .radius(6.0)
+        .hover_fill(p.line)
+        .press_fill(p.line)
+        .child(text(label).font(type_::BODY).color(p.text))
+}
+
+/// The pill that holds a minus, a value and a plus, as in the mock.
+pub(crate) fn group(p: &Pal, kids: Vec<El>) -> El {
+    row()
+        .gap(1.0)
+        .padding(2.0)
+        .radius(10.0)
+        .fill(p.group)
+        .items_center()
+        .children(kids)
+}
+
+pub(crate) fn keycap(p: &Pal, label: &str) -> El {
+    el().px(7.0)
+        .py(3.0)
+        .radius(5.0)
+        .fill(p.group)
+        .border(1.0, p.line)
+        .child(text(label).font(type_::MONO_CAPTION).color(p.muted))
+}
+
+pub(crate) fn dot(color: Color) -> El {
+    el().w(6.0).h(6.0).radius(3.0).fill(color)
+}
+
+pub(crate) fn chip(p: &Pal, filter: Filter, on: bool) -> El {
+    el().key(filter.key())
+        .role("button")
+        .label(filter.label())
+        .px(7.0)
+        .py(2.0)
+        .radius(5.0)
+        .fill(if on {
+            p.text.alpha(0.10)
+        } else {
+            Color::TRANSPARENT
+        })
+        .border(1.0, if on { p.line } else { Color::TRANSPARENT })
+        .hover_fill(p.card)
+        .on_press(move |s: &mut State| s.set_filter(filter))
+        .child(
+            text(filter.label())
+                .font(type_::SECTION)
+                .color(if on { p.text } else { p.muted }),
+        )
+}
+
+pub(crate) fn tag_chip(p: &Pal, key: impl Into<String>, label: &str, on: bool) -> El {
+    el().key(key)
+        .role("button")
+        .label(label)
+        .px(7.0)
+        .py(2.0)
+        .radius(5.0)
+        .fill(if on {
+            p.text.alpha(0.10)
+        } else {
+            Color::TRANSPARENT
+        })
+        .border(1.0, if on { p.line } else { Color::TRANSPARENT })
+        .hover_fill(p.card)
+        .child(text(label.to_string()).font(type_::SECTION).color(if on {
+            p.text
+        } else {
+            p.muted
+        }))
+}
+
+/// A two-option switch, e.g. Stereo | 5.1.
+pub(crate) fn seg(p: &Pal, key: impl Into<String>, label: &str, on: bool, enabled: bool) -> El {
+    let color = if on {
+        p.accent
+    } else if enabled {
+        p.muted
+    } else {
+        p.subtle
+    };
+    let button = el()
+        .key(key)
+        .role("button")
+        .label(label.to_string())
+        .px(7.0)
+        .py(2.0)
+        .radius(4.0)
+        .fill(if on {
+            p.accent.alpha(0.18)
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover_fill(p.card)
+        .child(text(label.to_string()).font(type_::SECTION).color(color));
+    if enabled {
+        button
+    } else {
+        button.disabled(true)
+    }
+}
+
+/// The bar that appears over a list once rows are marked.
+pub(crate) fn bulk_bar(p: &Pal, key: &str, label: String, actions: Vec<El>) -> El {
+    row()
+        .key(key)
+        .w_full()
+        .px(8.0)
+        .py(5.0)
+        .gap(4.0)
+        .items_center()
+        .radius(8.0)
+        .fill(p.accent.alpha(0.10))
+        .border(1.0, p.accent.alpha(0.35))
+        .child(text(label).font(type_::MONO_CAPTION).color(p.text))
+        .child(el().grow(1.0))
+        .children(actions)
+}
+
+pub(crate) fn timecode(secs: f64) -> String {
+    let secs = secs.max(0.0);
+    let m = (secs / 60.0).floor() as u64;
+    let s = secs - m as f64 * 60.0;
+    format!("{m}:{s:04.1}")
+}
+
+/// The short "4:24" the song list shows next to the fragment count.
+pub(crate) fn minutes(secs: f64) -> String {
+    let m = (secs / 60.0).floor() as u64;
+    let s = (secs - m as f64 * 60.0).round() as u64;
+    if s >= 60 {
+        format!("{}:00", m + 1)
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+
+pub(crate) fn icon(p: &Pal, key: impl Into<String>, glyph: &str, name: &str) -> El {
+    el().key(key)
+        .role("button")
+        .label(name)
+        .w(26.0)
+        .h(26.0)
+        .center()
+        .radius(6.0)
+        .hover_fill(p.line)
+        .press_fill(p.line)
+        .child(text(glyph).font(type_::BODY).color(p.muted))
+}
+
+/// A stroked 24×24 line icon, as in the mock's SVGs.
+pub(crate) fn line_icon(color: Color, d: &'static str) -> El {
+    canvas_with(move |_: [f32; 2], _: f32| {
+        Shape::new()
+            .stroke_svg(d, 1.8, LineCap::Round, color)
+            .view_box(24.0, 24.0)
+    })
+    .w(14.0)
+    .h(14.0)
+}
+
+/// A bare icon button for list actions (clear, delete, merge).
+pub(crate) fn bulk_icon(p: &Pal, key: impl Into<String>, d: &'static str, name: &str) -> El {
+    el().key(key)
+        .role("button")
+        .label(name)
+        .w(24.0)
+        .h(22.0)
+        .center()
+        .radius(5.0)
+        .hover_fill(p.line)
+        .press_fill(p.line)
+        .child(line_icon(p.text, d))
+}
+
+pub(crate) fn tick(p: &Pal, key: impl Into<String>, on: bool, name: &str) -> El {
+    el().key(key)
+        .role("checkbox")
+        .label(name)
+        .checked(on)
+        .w(20.0)
+        .h(20.0)
+        .center()
+        .radius(5.0)
+        .fill(if on { p.accent } else { Color::TRANSPARENT })
+        .border(1.0, if on { p.accent } else { p.line })
+        .hover_fill(p.group)
+        .press_fill(p.group)
+        .child(
+            text(if on { "✓" } else { "" })
+                .font(type_::LABEL)
+                .color(Color::WHITE),
+        )
+}
+
+pub(crate) fn badge(label: &str, color: Color) -> El {
+    el().px(7.0)
+        .py(2.0)
+        .radius(5.0)
+        .fill(color.alpha(0.14))
+        .border(1.0, color.alpha(0.35))
+        .child(text(label.to_string()).font(type_::SECTION).color(color))
+}
+
+pub(crate) fn progress_bar(p: &Pal, frac: f32, h: f32) -> El {
+    let frac = frac.clamp(0.0, 1.0);
+    let mut bar = row()
+        .w_full()
+        .h(h)
+        .radius(h * 0.5)
+        .fill(p.deep)
+        .clip_rounded(h * 0.5);
+    if frac > 0.0 {
+        bar = bar.child(el().w_frac(frac).h(h).fill(p.accent));
+    }
+    bar
+}
+
+pub(crate) fn spec_row(p: &Pal, label: &str, value: String, color: Color) -> El {
+    row()
+        .w_full()
+        .gap(10.0)
+        .items_center()
+        .child(text(label).font(type_::LABEL).color(p.muted))
+        .child(el().grow(1.0))
+        .child(
+            text(value)
+                .font(type_::MONO_CAPTION)
+                .color(color)
+                .truncate(),
+        )
+}
+
+pub(crate) fn menuitem(p: &Pal, key: &str, label: &str, enabled: bool) -> El {
+    let color = if enabled { p.text } else { p.subtle };
+    let item = el()
+        .key(key)
+        .role("menuitem")
+        .label(label)
+        .w_full()
+        .px(10.0)
+        .py(7.0)
+        .radius(7.0)
+        .child(text(label).font(type_::BODY).color(color));
+    if enabled {
+        item.hover_fill(p.group)
+    } else {
+        item.disabled(true)
+    }
+}
