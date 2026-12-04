@@ -35,7 +35,15 @@ pub struct Lane {
 impl Lane {
     /// A lane that plays the whole clip, centred.
     pub fn full(name: String, clip: audio::Clip) -> Self {
-        Self { name, clip, volume: 1.0, muted: false, solo: false, pick: None, pan: [1.0, 1.0] }
+        Self {
+            name,
+            clip,
+            volume: 1.0,
+            muted: false,
+            solo: false,
+            pick: None,
+            pan: [1.0, 1.0],
+        }
     }
 }
 
@@ -128,7 +136,6 @@ pub struct State {
     /// The song whose right-click menu is open, as a library index.
     pub song_menu: Option<usize>,
 }
-
 
 /// Which songs the sidebar lists, and in what order.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -269,7 +276,9 @@ impl State {
                 by_chip
                     && (needle.is_empty()
                         || song.name().to_lowercase().contains(&needle)
-                        || song.folder().is_some_and(|f| f.to_lowercase().contains(&needle)))
+                        || song
+                            .folder()
+                            .is_some_and(|f| f.to_lowercase().contains(&needle)))
             })
             .collect()
     }
@@ -336,7 +345,12 @@ impl State {
         self.tempo_rx = Some(self.tempo_probe(path, clip.samples.clone(), clip.sample_rate));
     }
 
-    fn tempo_probe(&self, path: &std::path::Path, samples: std::sync::Arc<Vec<f32>>, rate: u32) -> Receiver<tempo::Tempo> {
+    fn tempo_probe(
+        &self,
+        path: &std::path::Path,
+        samples: std::sync::Arc<Vec<f32>>,
+        rate: u32,
+    ) -> Receiver<tempo::Tempo> {
         let drums = self.stems.drums_stem(path);
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
@@ -514,14 +528,19 @@ impl State {
     /// Seconds visible in the waveform.
     pub fn span(&self) -> f64 {
         let d = self.duration();
-        if d <= 0.0 { return 0.0 }
+        if d <= 0.0 {
+            return 0.0;
+        }
         (d / self.zoom.max(1.0)).max(0.5)
     }
 
     /// The visible window as (start, length) seconds, kept inside the song.
     pub fn view_range(&self) -> (f64, f64) {
         let span = self.span();
-        (self.view0.clamp(0.0, (self.duration() - span).max(0.0)), span)
+        (
+            self.view0.clamp(0.0, (self.duration() - span).max(0.0)),
+            span,
+        )
     }
 
     /// Zooms by `factor`, keeping the second `at` where it is on screen.
@@ -531,7 +550,11 @@ impl State {
             return;
         }
         let (start, span) = self.view_range();
-        let frac = if span > 0.0 { ((at - start) / span).clamp(0.0, 1.0) } else { 0.5 };
+        let frac = if span > 0.0 {
+            ((at - start) / span).clamp(0.0, 1.0)
+        } else {
+            0.5
+        };
         self.zoom = (self.zoom * factor).clamp(1.0, (d / 0.5).max(1.0));
         if self.zoom <= 1.0 {
             self.zoom = 1.0;
@@ -631,7 +654,8 @@ impl State {
         // Fresh drums give the detector a cleaner pulse and bar pattern.
         if grew {
             if let Some(clip) = &self.clip {
-                self.tempo_rx = Some(self.tempo_probe(&path, clip.samples.clone(), clip.sample_rate));
+                self.tempo_rx =
+                    Some(self.tempo_probe(&path, clip.samples.clone(), clip.sample_rate));
             }
         }
     }
@@ -674,7 +698,9 @@ impl State {
     /// Rebuilds the Normal mode lanes from the open clip and the chosen layout.
     fn build_chans(&mut self) {
         self.chans.clear();
-        let Some(clip) = self.clip.as_ref() else { return };
+        let Some(clip) = self.clip.as_ref() else {
+            return;
+        };
         let (rate, surround) = (clip.sample_rate, clip.source_channels > 2);
         if surround && self.layout_51 {
             const NAMES: [&str; 6] = [
@@ -695,7 +721,9 @@ impl State {
             ];
             let (samples, peaks) = (clip.chan_samples.clone(), clip.chan_peaks.clone());
             for (c, name) in NAMES.iter().enumerate() {
-                let (Some(mono), Some(chan_peaks)) = (samples.get(c), peaks.get(c)) else { continue };
+                let (Some(mono), Some(chan_peaks)) = (samples.get(c), peaks.get(c)) else {
+                    continue;
+                };
                 self.chans.push(Lane {
                     name: name.to_string(),
                     clip: audio::Clip {
@@ -749,7 +777,11 @@ impl State {
     }
 
     fn active_lanes_mut(&mut self) -> &mut Vec<Lane> {
-        if self.multi { &mut self.lanes } else { &mut self.chans }
+        if self.multi {
+            &mut self.lanes
+        } else {
+            &mut self.chans
+        }
     }
 
     /// True when playback must mix the channel lanes instead of one stereo voice:
@@ -758,7 +790,9 @@ impl State {
         if self.layout_51 && self.clip.as_ref().is_some_and(|c| c.source_channels > 2) {
             return true;
         }
-        self.chans.iter().any(|lane| lane.volume < 0.999 || lane.muted || lane.solo)
+        self.chans
+            .iter()
+            .any(|lane| lane.volume < 0.999 || lane.muted || lane.solo)
     }
 
     /// What each lane plays at, after a solo hides the rest or a mute hides one.
@@ -822,7 +856,9 @@ impl State {
     }
 
     pub fn ensure_engine(&mut self) {
-        let (Some(clip), Some(i)) = (self.clip.as_ref(), self.index) else { return };
+        let (Some(clip), Some(i)) = (self.clip.as_ref(), self.index) else {
+            return;
+        };
         let (samples, rate) = (clip.samples.clone(), clip.sample_rate);
         let multi = self.multi_active();
         let chans = !multi && self.channels_mixed();
@@ -950,12 +986,16 @@ impl State {
     }
 
     pub fn save_fragment(&mut self) {
-        let (Some(i), Some(a), Some(b)) = (self.index, self.a, self.b) else { return };
+        let (Some(i), Some(a), Some(b)) = (self.index, self.a, self.b) else {
+            return;
+        };
         if b - a < 0.05 {
             return;
         }
         let typed = self.edit.text.trim().to_string();
-        let Some(song) = self.lib.songs.get_mut(i) else { return };
+        let Some(song) = self.lib.songs.get_mut(i) else {
+            return;
+        };
         let name = if typed.is_empty() {
             format!("Fragmento {}", song.fragments.len() + 1)
         } else {
@@ -986,7 +1026,9 @@ impl State {
 
     /// Loads a saved fragment into the selection, to change its A-B, speed or name and update it.
     pub fn edit_fragment(&mut self, i: usize) {
-        let Some(f) = self.song().and_then(|s| s.fragments.get(i)).cloned() else { return };
+        let Some(f) = self.song().and_then(|s| s.fragments.get(i)).cloned() else {
+            return;
+        };
         self.a = Some(f.a);
         self.b = Some(f.b);
         self.looping = true;
@@ -995,7 +1037,8 @@ impl State {
         self.edit.text = f.name;
         self.tag_edit.text = f.tags.join(", ");
         self.sync_engine();
-        self.status = "Editando: mueve A o B, cambia el nombre o la velocidad y pulsa Actualizar.".into();
+        self.status =
+            "Editando: mueve A o B, cambia el nombre o la velocidad y pulsa Actualizar.".into();
     }
 
     pub fn cancel_edit(&mut self) {
@@ -1006,7 +1049,9 @@ impl State {
     }
 
     pub fn use_fragment(&mut self, i: usize) {
-        let Some(f) = self.song().and_then(|s| s.fragments.get(i)).cloned() else { return };
+        let Some(f) = self.song().and_then(|s| s.fragments.get(i)).cloned() else {
+            return;
+        };
         self.a = Some(f.a);
         self.b = Some(f.b);
         self.looping = true;
@@ -1021,7 +1066,9 @@ impl State {
     }
 
     pub fn remove_fragment(&mut self, i: usize) {
-        let Some(song) = self.index.and_then(|idx| self.lib.songs.get_mut(idx)) else { return };
+        let Some(song) = self.index.and_then(|idx| self.lib.songs.get_mut(idx)) else {
+            return;
+        };
         if i < song.fragments.len() {
             song.fragments.remove(i);
             self.lib.save();
@@ -1074,9 +1121,13 @@ impl State {
         let mut ids = ids.to_vec();
         ids.sort_unstable();
         ids.dedup();
-        let Some(song) = self.index.and_then(|idx| self.lib.songs.get_mut(idx)) else { return };
-        let parts: Vec<_> =
-            ids.iter().filter_map(|&i| song.fragments.get(i).cloned()).collect();
+        let Some(song) = self.index.and_then(|idx| self.lib.songs.get_mut(idx)) else {
+            return;
+        };
+        let parts: Vec<_> = ids
+            .iter()
+            .filter_map(|&i| song.fragments.get(i).cloned())
+            .collect();
         if parts.len() < 2 || parts.len() != ids.len() {
             return;
         }
@@ -1103,14 +1154,18 @@ impl State {
         self.editing = None;
         self.edit = TextEdit::new("");
         self.tag_edit = TextEdit::new("");
-        let secs = self.song().and_then(|s| s.fragments.get(at)).map_or(0.0, |f| f.b - f.a);
+        let secs = self
+            .song()
+            .and_then(|s| s.fragments.get(at))
+            .map_or(0.0, |f| f.b - f.a);
         self.status = format!("{} fragmentos unidos en uno de {:.1} s.", ids.len(), secs);
     }
 
     /// The saved fragment the cursor is inside, if any.
     pub fn fragment_at_cursor(&self) -> Option<usize> {
         let t = self.playhead;
-        self.song().and_then(|s| s.fragments.iter().position(|f| f.a < t && t < f.b))
+        self.song()
+            .and_then(|s| s.fragments.iter().position(|f| f.a < t && t < f.b))
     }
 
     /// Cuts the fragment under the cursor in two, at the cursor.
@@ -1123,8 +1178,12 @@ impl State {
 
     /// Breaks fragment `i` in two at `at`; both halves keep the name, tags and speed.
     pub fn split_fragment(&mut self, i: usize, at: f64) {
-        let Some(song) = self.index.and_then(|idx| self.lib.songs.get_mut(idx)) else { return };
-        let Some(f) = song.fragments.get(i).cloned() else { return };
+        let Some(song) = self.index.and_then(|idx| self.lib.songs.get_mut(idx)) else {
+            return;
+        };
+        let Some(f) = song.fragments.get(i).cloned() else {
+            return;
+        };
         if at <= f.a + 0.05 || at >= f.b - 0.05 {
             self.status = "El cursor debe quedar dentro del fragmento.".into();
             return;
@@ -1139,8 +1198,16 @@ impl State {
         } else {
             (f.name.clone(), format!("{base} · parte {}", half + 1))
         };
-        let left = library::Fragment { name: left_name, b: at, ..f.clone() };
-        let right = library::Fragment { name: right_name, a: at, ..f.clone() };
+        let left = library::Fragment {
+            name: left_name,
+            b: at,
+            ..f.clone()
+        };
+        let right = library::Fragment {
+            name: right_name,
+            a: at,
+            ..f.clone()
+        };
         song.fragments[i] = left;
         song.fragments.insert(i + 1, right);
         // the strip's marks and the fragment being edited follow their fragment
@@ -1184,7 +1251,9 @@ impl State {
 
     /// Loops the marked fragments as one stretch, from the first A to the last B.
     pub fn play_joined(&mut self) {
-        let Some((a, b)) = self.join_span() else { return };
+        let Some((a, b)) = self.join_span() else {
+            return;
+        };
         self.a = Some(a);
         self.b = Some(b);
         self.looping = true;
@@ -1272,7 +1341,10 @@ fn add_files(_s: &mut State, tx: &mut Tx) {
             title: "Añadir canciones".into(),
             directory: None,
             file_name: None,
-            filters: vec![("Audio".into(), vec!["mp3".into(), "flac".into(), "wav".into()])],
+            filters: vec![(
+                "Audio".into(),
+                vec!["mp3".into(), "flac".into(), "wav".into()],
+            )],
             add_to_recent: true,
         },
         |s: &mut State, result, _tx| match result {
@@ -1298,7 +1370,10 @@ fn poll(s: &mut State, _dt: f64, tx: &mut Tx) -> bool {
         loop {
             match rx.try_recv() {
                 Ok((name, clip)) => {
-                    s.lanes.push(Lane { volume: 0.7, ..Lane::full(name, clip) });
+                    s.lanes.push(Lane {
+                        volume: 0.7,
+                        ..Lane::full(name, clip)
+                    });
                     loaded = true;
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
@@ -1375,7 +1450,9 @@ fn on_key(s: &mut State, event: &KeyEvent, _tx: &mut Tx) -> bool {
 
 /// The shortcut logic, without a `Tx`, so the tests can drive it directly.
 fn handle_key(s: &mut State, key: &Key, mods: &rune::Mods) -> bool {
-    let Some(name) = settings::key_name(key) else { return false };
+    let Some(name) = settings::key_name(key) else {
+        return false;
+    };
     // the settings panel takes the next key as the new shortcut
     if let Some(action) = s.capturing.take() {
         if *key != Key::Escape {
@@ -1383,7 +1460,8 @@ fn handle_key(s: &mut State, key: &Key, mods: &rune::Mods) -> bool {
             s.settings.set(&action, &name);
             s.settings.save();
             if let Some(_other) = taken {
-                s.status = format!("{name} también era el atajo de otra acción; ahora es el de {action}.");
+                s.status =
+                    format!("{name} también era el atajo de otra acción; ahora es el de {action}.");
             }
         }
         return true;
@@ -1469,7 +1547,9 @@ fn handle_key(s: &mut State, key: &Key, mods: &rune::Mods) -> bool {
 /// `--scene multi`: the demo song with fake lanes, to look at the multitrack view.
 fn multi_scene(s: &mut State) {
     s.load_demo();
-    let Some(secs) = s.clip.as_ref().map(audio::Clip::secs) else { return };
+    let Some(secs) = s.clip.as_ref().map(audio::Clip::secs) else {
+        return;
+    };
     s.multi = true;
     let lanes = ["Vocals", "Drums", "Bass", "Other", "Guitar", "Piano"];
     s.stem_count = lanes.len();
@@ -1529,7 +1609,10 @@ fn main() {
         return;
     }
     rune::run(AppSpec::<State> {
-        scenes: &[("demo", |s: &mut State| s.load_demo()), ("multi", multi_scene)],
+        scenes: &[
+            ("demo", |s: &mut State| s.load_demo()),
+            ("multi", multi_scene),
+        ],
         poll: Some(poll),
         on_key: Some(on_key),
         min_size: Some((900.0, 620.0)),
@@ -1545,10 +1628,21 @@ mod tests {
 
     fn demo_rt() -> Runtime<State> {
         // in-memory library: headless tests never touch the user's file
-        let mut state = State { lib: library::Library::default(), ..State::default() };
+        let mut state = State {
+            lib: library::Library::default(),
+            ..State::default()
+        };
         state.load_demo();
         state.side_tab = SideTab::Fragments;
-        Runtime::new(state, view::view, (1040.0, 700.0), Env { system_dark: true, scale: 2.0 })
+        Runtime::new(
+            state,
+            view::view,
+            (1040.0, 700.0),
+            Env {
+                system_dark: true,
+                scale: 2.0,
+            },
+        )
     }
 
     /// A 16-bit mono 8 kHz WAV, one second of a 440 Hz tone.
@@ -1607,10 +1701,16 @@ mod tests {
         let other = dir.join("notas.txt");
         std::fs::write(&other, b"hola").unwrap();
         let mut rt = Runtime::new(
-            State { lib: library::Library::default(), ..State::default() },
+            State {
+                lib: library::Library::default(),
+                ..State::default()
+            },
             view::view,
             (1040.0, 700.0),
-            Env { system_dark: true, scale: 2.0 },
+            Env {
+                system_dark: true,
+                scale: 2.0,
+            },
         );
         rt.frame(0.0);
         rt.drag_files(vec![song.clone()], Some((700.0, 300.0)));
@@ -1623,7 +1723,10 @@ mod tests {
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.lib.songs.len(), 1);
         assert_eq!(rt.state.index, Some(0));
-        assert!(rt.state.clip.is_some(), "the dropped song is decoded and loaded");
+        assert!(
+            rt.state.clip.is_some(),
+            "the dropped song is decoded and loaded"
+        );
         assert!(!rt.state.drop_hot);
     }
 
@@ -1669,18 +1772,29 @@ mod tests {
         rt.pointer_up(x - w * 0.4, y);
         rt.frame(0.016);
         let clicked = rt.state.playhead;
-        assert!(clicked > 0.5 && clicked < dur * 0.2, "the click moved the playhead: {clicked}");
-        assert!(rt.state.a.is_none() && rt.state.b.is_none(), "no selection left behind");
+        assert!(
+            clicked > 0.5 && clicked < dur * 0.2,
+            "the click moved the playhead: {clicked}"
+        );
+        assert!(
+            rt.state.a.is_none() && rt.state.b.is_none(),
+            "no selection left behind"
+        );
 
         // the strip over the cursor drags it
         rt.state.playing = false;
-        let (hx, hy) = rt.find("playhead-handle").expect("the playhead strip exists");
+        let (hx, hy) = rt
+            .find("playhead-handle")
+            .expect("the playhead strip exists");
         rt.pointer_down(hx, hy);
         rt.pointer_move(hx + w * 0.25, hy);
         rt.pointer_up(hx + w * 0.25, hy);
         rt.frame(0.016);
         let dragged = rt.state.playhead;
-        assert!(dragged > clicked + dur * 0.15, "the drag moved it to {dragged}");
+        assert!(
+            dragged > clicked + dur * 0.15,
+            "the drag moved it to {dragged}"
+        );
     }
 
     #[test]
@@ -1691,7 +1805,11 @@ mod tests {
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
         rt.frame(0.016);
-        assert_eq!(rt.state.song().unwrap().fragments.len(), 1, "fragment saved");
+        assert_eq!(
+            rt.state.song().unwrap().fragments.len(),
+            1,
+            "fragment saved"
+        );
         assert_eq!(rt.state.song().unwrap().fragments[0].name, "Fragmento 1");
         assert!(rt.find("frag-0").is_some(), "strip shows it");
     }
@@ -1727,7 +1845,10 @@ mod tests {
         rt.pointer_up(x + w * 0.1, y);
         rt.frame(0.016);
         let (a, b) = (rt.state.a.unwrap(), rt.state.b.unwrap());
-        assert!(a > 5.0 && b > a + 3.0, "the lane drag moved the selection: {a}..{b}");
+        assert!(
+            a > 5.0 && b > a + 3.0,
+            "the lane drag moved the selection: {a}..{b}"
+        );
         // back to Normal: the lanes are released and the switch shows again
         click(&mut rt, "mode-normal");
         rt.frame(0.016);
@@ -1760,12 +1881,18 @@ mod tests {
         assert_eq!(rt.state.chans[3].pan, [0.5, 0.5]);
         assert!(rt.state.chans[4].pick.is_none());
         assert_eq!(rt.state.chans[4].clip.channels, 1);
-        assert!(rt.state.channels_mixed(), "surround only plays through the lanes");
+        assert!(
+            rt.state.channels_mixed(),
+            "surround only plays through the lanes"
+        );
         rt.state.set_layout_51(false);
         assert_eq!(rt.state.chans.len(), 2, "stereo mode shows L and R");
         assert_eq!(rt.state.chans[1].pick, Some(1));
         assert_eq!(rt.state.chans[1].pan, [0.0, 1.0]);
-        assert!(!rt.state.channels_mixed(), "an untouched stereo pair plays as one voice");
+        assert!(
+            !rt.state.channels_mixed(),
+            "an untouched stereo pair plays as one voice"
+        );
     }
 
     #[test]
@@ -1776,7 +1903,10 @@ mod tests {
         click(&mut rt, "chan-mute-0");
         rt.frame(0.016);
         assert!(rt.state.chans[0].muted);
-        assert!(rt.state.channels_mixed(), "a muted channel cannot use the single voice");
+        assert!(
+            rt.state.channels_mixed(),
+            "a muted channel cannot use the single voice"
+        );
         click(&mut rt, "chan-mute-0");
         rt.frame(0.016);
         assert!(!rt.state.chans[0].muted);
@@ -1805,7 +1935,10 @@ mod tests {
         assert_eq!(merged.len(), 1, "the selection becomes one fragment");
         assert_eq!((merged[0].a, merged[0].b), (2.0, 9.0));
         assert_eq!(merged[0].name, "riff");
-        assert_eq!(merged[0].tags, vec!["intro".to_string(), "solo".to_string()]);
+        assert_eq!(
+            merged[0].tags,
+            vec!["intro".to_string(), "solo".to_string()]
+        );
         assert!(rt.state.frag_sel.is_empty());
     }
 
@@ -1859,10 +1992,17 @@ mod tests {
         let mut ctrl = rune::Mods::default();
         ctrl.ctrl = true;
         press(&mut rt, "+", ctrl);
-        assert!((rt.state.speed - 1.05).abs() < 1e-3, "ctrl+plus leaves the speed alone");
+        assert!(
+            (rt.state.speed - 1.05).abs() < 1e-3,
+            "ctrl+plus leaves the speed alone"
+        );
         assert!(rt.state.zoom > 1.2, "ctrl+plus zooms in: {}", rt.state.zoom);
         press(&mut rt, "-", ctrl);
-        assert!((rt.state.zoom - 1.0).abs() < 1e-3, "ctrl+minus zooms back out: {}", rt.state.zoom);
+        assert!(
+            (rt.state.zoom - 1.0).abs() < 1e-3,
+            "ctrl+minus zooms back out: {}",
+            rt.state.zoom
+        );
     }
 
     #[test]
@@ -1887,7 +2027,11 @@ mod tests {
         rt.invalidate();
         rt.frame(0.016);
         click(&mut rt, "frag-0");
-        assert!((rt.state.speed - 0.75).abs() < 1e-3, "opening a fragment keeps the speed: {}", rt.state.speed);
+        assert!(
+            (rt.state.speed - 0.75).abs() < 1e-3,
+            "opening a fragment keeps the speed: {}",
+            rt.state.speed
+        );
     }
 
     #[test]
@@ -1906,7 +2050,6 @@ mod tests {
         assert!(rt.state.looping, "the new selection loops");
         assert!(rt.state.playing, "playback carries on");
     }
-
 
     #[test]
     fn cutting_at_the_cursor_splits_the_fragment_in_two() {
@@ -1939,8 +2082,22 @@ mod tests {
         rt.invalidate();
         rt.frame(0.016);
         click(&mut rt, "cut");
-        let names: Vec<String> = rt.state.song().unwrap().fragments.iter().map(|f| f.name.clone()).collect();
-        assert_eq!(names, ["Fragmento 1 · parte 1", "Fragmento 1 · parte 2", "Fragmento 1 · parte 3"]);
+        let names: Vec<String> = rt
+            .state
+            .song()
+            .unwrap()
+            .fragments
+            .iter()
+            .map(|f| f.name.clone())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "Fragmento 1 · parte 1",
+                "Fragmento 1 · parte 2",
+                "Fragmento 1 · parte 3"
+            ]
+        );
     }
 
     #[test]
@@ -1974,12 +2131,18 @@ mod tests {
         click(&mut rt, "save-fragment");
         let tags = rt.state.song().unwrap().fragments[0].tags.clone();
         assert_eq!(tags, ["intro", "Solo"], "commas split, repeats drop");
-        assert_eq!(rt.state.tag_edit.text, "", "the tag field clears after saving");
+        assert_eq!(
+            rt.state.tag_edit.text, "",
+            "the tag field clears after saving"
+        );
         assert_eq!(rt.state.fragment_tags(), ["intro", "Solo"]);
         rt.state.frag_filter = Some("solo".into());
         rt.invalidate();
         rt.frame(0.016);
-        assert!(rt.find("frag-0").is_some(), "the tag matches regardless of case");
+        assert!(
+            rt.find("frag-0").is_some(),
+            "the tag matches regardless of case"
+        );
         rt.state.frag_filter = Some("outro".into());
         rt.invalidate();
         rt.frame(0.016);
@@ -2014,12 +2177,20 @@ mod tests {
             rt.wheel_event(rune::WheelEvent::new(0.0, -100.0).mods(mods).at(x, y));
             rt.frame(0.016);
         }
-        assert!(rt.state.zoom < 1.0 + 1e-9, "ctrl+wheel up keeps the whole song: {}", rt.state.zoom);
+        assert!(
+            rt.state.zoom < 1.0 + 1e-9,
+            "ctrl+wheel up keeps the whole song: {}",
+            rt.state.zoom
+        );
         for _ in 0..4 {
             rt.wheel_event(rune::WheelEvent::new(0.0, 100.0).mods(mods).at(x, y));
             rt.frame(0.016);
         }
-        assert!(rt.state.zoom > 2.0, "ctrl+wheel down zooms in: {}", rt.state.zoom);
+        assert!(
+            rt.state.zoom > 2.0,
+            "ctrl+wheel down zooms in: {}",
+            rt.state.zoom
+        );
     }
 
     #[test]
@@ -2031,8 +2202,15 @@ mod tests {
         let (x, y) = rt.find("chan-wave-0").unwrap();
         rt.wheel_event(rune::WheelEvent::new(0.0, 60.0).at(x, y));
         rt.frame(0.016);
-        assert!((rt.state.zoom - 4.0).abs() < 1e-6, "the wheel leaves the zoom alone");
-        assert!(rt.state.view0 > 10.0, "the wheel scrolls forward: {}", rt.state.view0);
+        assert!(
+            (rt.state.zoom - 4.0).abs() < 1e-6,
+            "the wheel leaves the zoom alone"
+        );
+        assert!(
+            rt.state.view0 > 10.0,
+            "the wheel scrolls forward: {}",
+            rt.state.view0
+        );
     }
 
     #[test]
@@ -2051,7 +2229,11 @@ mod tests {
         // a sideways wheel scrolls the other way for the same direction
         rt.wheel_event(rune::WheelEvent::new(100.0, 0.0).at(x, y));
         rt.frame(0.016);
-        assert!(rt.state.view0 > after_up, "a rightward scroll goes forward: {}", rt.state.view0);
+        assert!(
+            rt.state.view0 > after_up,
+            "a rightward scroll goes forward: {}",
+            rt.state.view0
+        );
     }
 
     #[test]
@@ -2076,8 +2258,15 @@ mod tests {
             "dragging left moved the view {moved} s, wanted about {want}"
         );
         // the demo song starts with A 6.0, B 11.5: a middle drag must leave them alone
-        assert_eq!((rt.state.a, rt.state.b), (Some(6.0), Some(11.5)), "a middle drag does not move A-B");
-        assert!(!rt.state.panning, "letting go of the middle button ends the pan");
+        assert_eq!(
+            (rt.state.a, rt.state.b),
+            (Some(6.0), Some(11.5)),
+            "a middle drag does not move A-B"
+        );
+        assert!(
+            !rt.state.panning,
+            "letting go of the middle button ends the pan"
+        );
     }
 
     #[test]
@@ -2095,8 +2284,16 @@ mod tests {
         let first = rt.state.view0;
         rt.pointer_move(wx + w * 0.5, y);
         rt.frame(0.016);
-        assert!(rt.state.view0 > first, "view follows the drag: {first} -> {}", rt.state.view0);
-        assert!((rt.state.view0 - 9.6).abs() < 0.3, "the grabbed point stays under the pointer: {}", rt.state.view0);
+        assert!(
+            rt.state.view0 > first,
+            "view follows the drag: {first} -> {}",
+            rt.state.view0
+        );
+        assert!(
+            (rt.state.view0 - 9.6).abs() < 0.3,
+            "the grabbed point stays under the pointer: {}",
+            rt.state.view0
+        );
         rt.pointer_up(wx + w * 0.5, y);
         rt.frame(0.016);
         assert!(rt.state.nav_off.is_none());
@@ -2114,7 +2311,13 @@ mod tests {
                 added,
             };
             for n in 0..frags {
-                song.fragments.push(library::Fragment { name: format!("f{n}"), a: 0.0, b: 1.0, speed: 1.0, tags: Vec::new() });
+                song.fragments.push(library::Fragment {
+                    name: format!("f{n}"),
+                    a: 0.0,
+                    b: 1.0,
+                    speed: 1.0,
+                    tags: Vec::new(),
+                });
             }
             rt.state.lib.songs.push(song);
         };
@@ -2182,7 +2385,11 @@ mod tests {
         click(&mut rt, "save-fragment");
         let song = rt.state.song().unwrap();
         assert_eq!(song.fragments.len(), 1, "updated, not appended");
-        assert!((song.fragments[0].speed - 1.10).abs() < 1e-3, "{}", song.fragments[0].speed);
+        assert!(
+            (song.fragments[0].speed - 1.10).abs() < 1e-3,
+            "{}",
+            song.fragments[0].speed
+        );
         assert_eq!(rt.state.editing, None);
     }
 
@@ -2193,15 +2400,25 @@ mod tests {
         assert!(rt.find("bpm-auto").is_none(), "no chip without a tempo");
         rt.state.detected_bpm = Some(128.4);
         rt.frame(0.016);
-        assert!(rt.find("bpm-auto").is_some(), "the chip offers the detected tempo");
+        assert!(
+            rt.find("bpm-auto").is_some(),
+            "the chip offers the detected tempo"
+        );
         click(&mut rt, "bpm-auto");
         assert_eq!(rt.state.bpm, 128.0);
         assert!(!rt.state.user_bpm, "the chip is not a manual change");
         click(&mut rt, "bpm-up");
-        assert!(rt.state.user_bpm, "−/+ stop the detector from overriding the user");
+        assert!(
+            rt.state.user_bpm,
+            "−/+ stop the detector from overriding the user"
+        );
         let bpm = rt.state.bpm;
         rt.state.set_speed(0.5);
-        assert_eq!(rt.state.click_bpm(), bpm * 0.5, "the click follows the practice speed");
+        assert_eq!(
+            rt.state.click_bpm(),
+            bpm * 0.5,
+            "the click follows the practice speed"
+        );
     }
 
     #[test]
@@ -2265,7 +2482,10 @@ mod tests {
         rt.state.stems.set_base(base.clone());
         rt.frame(0.0);
         click(&mut rt, "stems");
-        assert!(rt.state.stems.show_install, "no environment yet: install first");
+        assert!(
+            rt.state.stems.show_install,
+            "no environment yet: install first"
+        );
         assert!(rt.find("stems-install").is_some());
         assert!(rt.find("stems-folder").is_some());
         assert!(rt.find("stems-existing").is_some());
@@ -2281,7 +2501,10 @@ mod tests {
         let base = temp_base("separate");
         rt.state.stems.set_base(base.clone());
         rt.frame(0.0);
-        rt.state.stems.env = Some(stems::EnvInfo { variant: "cpu".into(), created: 0 });
+        rt.state.stems.env = Some(stems::EnvInfo {
+            variant: "cpu".into(),
+            created: 0,
+        });
         rt.state.stems.history.push(stems::SepRecord {
             model: "htdemucs_ft.yaml".into(),
             device: "CPU".into(),
@@ -2292,8 +2515,14 @@ mod tests {
         rt.state.stems.show_separate = true;
         rt.frame(0.0);
         assert!(rt.find("model-htdemucs_ft.yaml").is_some());
-        assert!(rt.find("stems-estimate").is_some(), "the timing line is drawn");
-        assert!(rt.find("stems-open").is_some(), "no stems yet: folder button disabled");
+        assert!(
+            rt.find("stems-estimate").is_some(),
+            "the timing line is drawn"
+        );
+        assert!(
+            rt.find("stems-open").is_some(),
+            "no stems yet: folder button disabled"
+        );
         assert!(rt.find("stems-separate-start").is_some());
         click(&mut rt, "stem-filter-2 Stems");
         assert_eq!(rt.state.stems.visible_models().len(), 4);
@@ -2315,7 +2544,10 @@ mod tests {
         assert!(rt.find("song-menu-remove").is_some());
         assert!(rt.find("song-menu-reveal").is_some());
         let (menu_x, _) = rt.find("song-menu").unwrap();
-        assert!(menu_x > 260.0, "the menu opens beside the sidebar, at {menu_x}");
+        assert!(
+            menu_x > 260.0,
+            "the menu opens beside the sidebar, at {menu_x}"
+        );
 
         handle_key(&mut rt.state, &Key::Escape, &rune::Mods::default());
         rt.frame(0.016);
@@ -2331,4 +2563,3 @@ mod tests {
         assert!(rt.state.song_menu.is_none());
     }
 }
-

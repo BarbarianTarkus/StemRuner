@@ -2,7 +2,7 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{Arc, mpsc};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, StreamConfig};
@@ -98,7 +98,9 @@ pub fn load(path: &Path) -> Result<Clip, String> {
     let mut format = symphonia::default::get_probe()
         .probe(&hint, mss, fmt_opts, meta_opts)
         .map_err(|e| format!("formato no soportado ({e})"))?;
-    let track = format.default_track(TrackType::Audio).ok_or("sin pista de audio")?;
+    let track = format
+        .default_track(TrackType::Audio)
+        .ok_or("sin pista de audio")?;
     let track_id = track.id;
     let params = track
         .codec_params
@@ -141,7 +143,9 @@ pub fn load(path: &Path) -> Result<Clip, String> {
     let gain = gain(&out);
     let peaks = peaks(&out, PEAKS);
     let chan_peaks = if channels > 1 {
-        (0..channels).map(|c| peaks_of(&raw, channels, Some(c), PEAKS)).collect()
+        (0..channels)
+            .map(|c| peaks_of(&raw, channels, Some(c), PEAKS))
+            .collect()
     } else {
         Vec::new()
     };
@@ -174,10 +178,13 @@ fn downmix(out: &mut Vec<f32>, interleaved: &[f32], channels: usize) {
         let (mut l, mut r) = (frame[0], frame.get(1).copied().unwrap_or(frame[0]));
         for (c, s) in frame.iter().enumerate().skip(2) {
             let (to_l, to_r) = match c {
-                2 => (std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2), // centre
-                3 => (0.5, 0.5),                                                          // LFE
-                _ if c % 2 == 0 => (std::f32::consts::FRAC_1_SQRT_2, 0.0),                // left surround
-                _ => (0.0, std::f32::consts::FRAC_1_SQRT_2),                              // right surround
+                2 => (
+                    std::f32::consts::FRAC_1_SQRT_2,
+                    std::f32::consts::FRAC_1_SQRT_2,
+                ), // centre
+                3 => (0.5, 0.5),                                           // LFE
+                _ if c % 2 == 0 => (std::f32::consts::FRAC_1_SQRT_2, 0.0), // left surround
+                _ => (0.0, std::f32::consts::FRAC_1_SQRT_2),               // right surround
             };
             l += s * to_l;
             r += s * to_r;
@@ -188,13 +195,22 @@ fn downmix(out: &mut Vec<f32>, interleaved: &[f32], channels: usize) {
 }
 
 fn pick_channel(interleaved: &[f32], channels: usize, pick: usize) -> Vec<f32> {
-    interleaved.iter().skip(pick).step_by(channels).copied().collect()
+    interleaved
+        .iter()
+        .skip(pick)
+        .step_by(channels)
+        .copied()
+        .collect()
 }
 
 /// Scale that makes the loudest sample reach 1.0, so a quiet master still draws a tall waveform.
 pub fn gain(samples: &[f32]) -> f32 {
     let loudest = samples.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-    if loudest > 0.001 { (1.0 / loudest).min(20.0) } else { 1.0 }
+    if loudest > 0.001 {
+        (1.0 / loudest).min(20.0)
+    } else {
+        1.0
+    }
 }
 
 pub fn peaks(samples: &[f32], buckets: usize) -> Vec<f32> {
@@ -396,8 +412,7 @@ impl Voice {
                 self.ended = true;
                 break;
             }
-            let src = &self.samples
-                [self.pos * self.channels..(self.pos + avail) * self.channels];
+            let src = &self.samples[self.pos * self.channels..(self.pos + avail) * self.channels];
             let dst = &mut self.input[written * 2..(written + avail) * 2];
             let plain = self.channels == 2 && self.pick.is_none() && self.pan == [1.0, 1.0];
             if plain && self.gain == 1.0 {
@@ -458,7 +473,11 @@ struct Mixer {
 
 impl Mixer {
     fn new(voices: Vec<Voice>) -> Self {
-        Self { voices, sum: Vec::new(), block: Vec::new() }
+        Self {
+            voices,
+            sum: Vec::new(),
+            block: Vec::new(),
+        }
     }
 
     fn apply(&mut self, cmd: Cmd) {
@@ -546,7 +565,14 @@ pub struct VoiceSpec {
 
 impl VoiceSpec {
     pub fn stereo(samples: Arc<Vec<f32>>, sample_rate: u32, gain: f32) -> Self {
-        Self { samples, sample_rate, gain, channels: 2, pick: None, pan: [1.0, 1.0] }
+        Self {
+            samples,
+            sample_rate,
+            gain,
+            channels: 2,
+            pick: None,
+            pan: [1.0, 1.0],
+        }
     }
 }
 
@@ -557,7 +583,12 @@ impl Engine {
         speed: f32,
         region: Option<(f64, f64)>,
     ) -> Result<Self, String> {
-        Self::open_mix(vec![VoiceSpec::stereo(samples, sample_rate, 1.0)], sample_rate, speed, region)
+        Self::open_mix(
+            vec![VoiceSpec::stereo(samples, sample_rate, 1.0)],
+            sample_rate,
+            speed,
+            region,
+        )
     }
 
     /// One output stream for several clips: the first is the clock, all of them
@@ -569,8 +600,12 @@ impl Engine {
         region: Option<(f64, f64)>,
     ) -> Result<Self, String> {
         let host = cpal::default_host();
-        let device = host.default_output_device().ok_or("no hay dispositivo de salida")?;
-        let configs = device.supported_output_configs().map_err(|e| e.to_string())?;
+        let device = host
+            .default_output_device()
+            .ok_or("no hay dispositivo de salida")?;
+        let configs = device
+            .supported_output_configs()
+            .map_err(|e| e.to_string())?;
         let supported = configs
             .into_iter()
             .find(|c| {
@@ -623,14 +658,19 @@ impl Engine {
                     let (pos, playing) = mixer.clock();
                     live.pos.store(pos as u64, Ordering::Relaxed);
                     live.playing.store(playing, Ordering::Relaxed);
-                    live.ended.store(mixer.voices.iter().all(|v| v.ended), Ordering::Relaxed);
+                    live.ended
+                        .store(mixer.voices.iter().all(|v| v.ended), Ordering::Relaxed);
                 },
                 |err| eprintln!("audio: {err}"),
                 None,
             )
             .map_err(|e| e.to_string())?;
         stream.play().map_err(|e| e.to_string())?;
-        Ok(Self { shared, tx, _stream: stream })
+        Ok(Self {
+            shared,
+            tx,
+            _stream: stream,
+        })
     }
 
     pub fn play(&self, on: bool) {
@@ -699,7 +739,10 @@ mod tests {
         assert_eq!(pq.len(), 10);
         assert!(pl[0] < pl[9], "later buckets are louder: {pl:?}");
         assert!(pq[0] < pq[9] * 0.5, "shape survives normalization: {pq:?}");
-        assert!((pl[9] - 1.0).abs() < 1e-5, "the loudest bucket fills the row");
+        assert!(
+            (pl[9] - 1.0).abs() < 1e-5,
+            "the loudest bucket fills the row"
+        );
     }
 
     #[test]
@@ -830,7 +873,10 @@ mod tests {
             return; // no output device in this session
         };
         engine.play(true);
-        assert!(engine.playing(), "an asked-for playback shows in the UI at once");
+        assert!(
+            engine.playing(),
+            "an asked-for playback shows in the UI at once"
+        );
         engine.play(false);
         assert!(!engine.playing());
     }
@@ -873,9 +919,15 @@ mod tests {
                 mono.extend(out.chunks(2).map(|c| (c[0] + c[1]) * 0.5));
             }
             let win = &mono[rate as usize / 4..rate as usize / 4 + rate as usize * 2 / 5];
-            let crossings = win.windows(2).filter(|w| (w[0] <= 0.0) != (w[1] <= 0.0)).count();
+            let crossings = win
+                .windows(2)
+                .filter(|w| (w[0] <= 0.0) != (w[1] <= 0.0))
+                .count();
             let hz = crossings as f32 / 2.0 / (win.len() as f32 / rate as f32);
-            assert!((hz - 440.0).abs() < 25.0, "{speed}x plays {hz:.0} Hz, not 440");
+            assert!(
+                (hz - 440.0).abs() < 25.0,
+                "{speed}x plays {hz:.0} Hz, not 440"
+            );
         }
     }
 
@@ -891,9 +943,17 @@ mod tests {
     #[test]
     fn a_solo_hides_the_other_lanes_and_a_mute_hides_one() {
         let (vols, mutes, solos) = ([0.8, 0.6, 1.0], [false, true, false], [false, false, false]);
-        assert_eq!(mix_gains(&vols, &mutes, &solos), vec![0.8, 0.0, 1.0], "a mute only hides its lane");
+        assert_eq!(
+            mix_gains(&vols, &mutes, &solos),
+            vec![0.8, 0.0, 1.0],
+            "a mute only hides its lane"
+        );
         let solos = [false, true, false];
-        assert_eq!(mix_gains(&vols, &mutes, &solos), vec![0.0, 0.6, 0.0], "a solo hides the rest");
+        assert_eq!(
+            mix_gains(&vols, &mutes, &solos),
+            vec![0.0, 0.6, 0.0],
+            "a solo hides the rest"
+        );
         // a solo wins over another lane's mute, so solo+mute never leaves silence
         let mutes = [true, true, true];
         assert_eq!(mix_gains(&vols, &mutes, &solos), vec![0.0, 0.6, 0.0]);
@@ -931,7 +991,10 @@ mod tests {
             }
             peak(&out)
         };
-        assert!(both > loudest * 1.5, "two identical lanes add up: {both} vs {loudest}");
+        assert!(
+            both > loudest * 1.5,
+            "two identical lanes add up: {both} vs {loudest}"
+        );
         // muting every lane leaves silence, and the clock keeps the position moving
         mixer.apply(Cmd::Gains(vec![0.0, 0.0]));
         let before = mixer.clock().0;
@@ -939,7 +1002,10 @@ mod tests {
             mixer.render(&mut out);
         }
         assert!(out.iter().all(|v| *v == 0.0), "muted lanes are silent");
-        assert!(mixer.clock().0 > before, "the clock voice still advances when everything is muted");
+        assert!(
+            mixer.clock().0 > before,
+            "the clock voice still advances when everything is muted"
+        );
     }
 
     #[test]
@@ -956,13 +1022,23 @@ mod tests {
         }
         let out = resample(&samples, 2, from, to);
         let expected = (frames as f64 * to as f64 / from as f64).round() as usize;
-        assert!(((out.len() / 2) as i64 - expected as i64).abs() <= 1, "{} frames, wanted {expected}", out.len() / 2);
+        assert!(
+            ((out.len() / 2) as i64 - expected as i64).abs() <= 1,
+            "{} frames, wanted {expected}",
+            out.len() / 2
+        );
 
         let mono: Vec<f32> = out.chunks(2).map(|c| (c[0] + c[1]) * 0.5).collect();
         let win = &mono[to as usize / 4..to as usize / 4 + to as usize * 2 / 5];
-        let crossings = win.windows(2).filter(|w| (w[0] <= 0.0) != (w[1] <= 0.0)).count();
+        let crossings = win
+            .windows(2)
+            .filter(|w| (w[0] <= 0.0) != (w[1] <= 0.0))
+            .count();
         let hz = crossings as f32 / 2.0 / (win.len() as f32 / to as f32);
-        assert!((hz - 440.0).abs() < 25.0, "a 44.1 kHz lane in a 48 kHz stream plays {hz:.0} Hz, not 440");
+        assert!(
+            (hz - 440.0).abs() < 25.0,
+            "a 44.1 kHz lane in a 48 kHz stream plays {hz:.0} Hz, not 440"
+        );
     }
 
     #[test]
@@ -978,16 +1054,28 @@ mod tests {
         assert_eq!(out.len(), 200, "the downmix is stereo");
         let left = 0.1 + 0.3 * FRAC_1_SQRT_2 + 0.4 * 0.5 + 0.5 * FRAC_1_SQRT_2;
         let right = 0.2 + 0.3 * FRAC_1_SQRT_2 + 0.4 * 0.5 + 0.6 * FRAC_1_SQRT_2;
-        assert!((out[0] - left).abs() < 1e-6, "centre, LFE and left surround reach the left");
-        assert!((out[1] - right).abs() < 1e-6, "centre, LFE and right surround reach the right");
+        assert!(
+            (out[0] - left).abs() < 1e-6,
+            "centre, LFE and left surround reach the left"
+        );
+        assert!(
+            (out[1] - right).abs() < 1e-6,
+            "centre, LFE and right surround reach the right"
+        );
 
         let centre = pick_channel(&raw, 6, 2);
         assert_eq!(centre.len(), 100, "one frame per sample");
-        assert!(centre.iter().all(|v| (*v - 0.3).abs() < 1e-6), "a channel keeps its own samples");
+        assert!(
+            centre.iter().all(|v| (*v - 0.3).abs() < 1e-6),
+            "a channel keeps its own samples"
+        );
 
         let peaks = peaks_of(&raw, 6, Some(5), 4);
         assert_eq!(peaks.len(), 4);
-        assert!(peaks.iter().all(|p| (*p - 1.0).abs() < 1e-6), "the right surround is the loudest here");
+        assert!(
+            peaks.iter().all(|p| (*p - 1.0).abs() < 1e-6),
+            "the right surround is the loudest here"
+        );
     }
 
     #[test]

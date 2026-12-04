@@ -4,21 +4,20 @@ use std::sync::Arc;
 
 use rune::tok::{self, type_};
 use rune::{
-    Align, Cursor, Cx, Color, Drag, El, FileDialogOptions, LineCap, Phase, PointerButton, ScrollSpec,
-    Shape, Side, Tx, WheelEvent,
-    canvas_with,
-    col, el, row, text, text_input,
+    Align, Color, Cursor, Cx, Drag, El, FileDialogOptions, LineCap, Phase, PointerButton,
+    ScrollSpec, Shape, Side, Tx, WheelEvent, canvas_with, col, el, row, text, text_input,
 };
 
-use crate::library;
 use crate::SideTab;
+use crate::library;
 use crate::settings;
 use crate::stems::{self, StemFilter, StemState};
 use crate::{Filter, State};
 
 /// The mock's 24×24 SVG paths, stroked with `line_icon`.
 const ICON_METRONOME: &str = "M12 3v18M12 3l7 18H5L12 3ZM12 11l4-4";
-const ICON_REPEAT: &str = "M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3";
+const ICON_REPEAT: &str =
+    "M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3";
 const ICON_TRASH: &str = "M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6";
 const ICON_X: &str = "M6 6l12 12M6 18L18 6";
 
@@ -98,14 +97,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(i) = s.song_menu.filter(|&i| i < s.lib.songs.len()) {
         root = root.child(song_menu(s, &p, i));
     }
-    if let Some(i) = s.frag_menu.filter(|&i| s.song().is_some_and(|song| i < song.fragments.len()))
+    if let Some(i) = s
+        .frag_menu
+        .filter(|&i| s.song().is_some_and(|song| i < song.fragments.len()))
     {
         root = root.child(frag_menu(s, &p, i));
     }
     if s.drop_hot {
         root = root.child(
-            el()
-                .absolute(0.0, 0.0)
+            el().absolute(0.0, 0.0)
                 .w_full()
                 .h_full()
                 .radius(0.0)
@@ -133,8 +133,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
 /// The one filled button: playing, closing a dialog.
 fn primary(p: &Pal, key: impl Into<String>, label: &str) -> El {
-    el()
-        .key(key)
+    el().key(key)
         .role("button")
         .label(label)
         .px(14.0)
@@ -148,8 +147,7 @@ fn primary(p: &Pal, key: impl Into<String>, label: &str) -> El {
 
 /// A button that is a border and a hover, like the mock's secondary actions.
 fn outlined(p: &Pal, key: impl Into<String>, label: &str) -> El {
-    el()
-        .key(key)
+    el().key(key)
         .role("button")
         .label(label)
         .px(12.0)
@@ -164,8 +162,7 @@ fn outlined(p: &Pal, key: impl Into<String>, label: &str) -> El {
 
 /// A button with no background of its own, for inside a group.
 fn flat(p: &Pal, key: impl Into<String>, label: &str) -> El {
-    el()
-        .key(key)
+    el().key(key)
         .role("button")
         .label(label)
         .px(9.0)
@@ -188,8 +185,7 @@ fn group(p: &Pal, kids: Vec<El>) -> El {
 }
 
 fn keycap(p: &Pal, label: &str) -> El {
-    el()
-        .px(7.0)
+    el().px(7.0)
         .py(3.0)
         .radius(5.0)
         .fill(p.group)
@@ -202,37 +198,57 @@ fn dot(color: Color) -> El {
 }
 
 fn chip(p: &Pal, filter: Filter, on: bool) -> El {
-    el()
-        .key(filter.key())
+    el().key(filter.key())
         .role("button")
         .label(filter.label())
         .px(7.0)
         .py(2.0)
         .radius(5.0)
-        .fill(if on { p.text.alpha(0.10) } else { Color::TRANSPARENT })
+        .fill(if on {
+            p.text.alpha(0.10)
+        } else {
+            Color::TRANSPARENT
+        })
         .border(1.0, if on { p.line } else { Color::TRANSPARENT })
         .hover_fill(p.card)
         .on_press(move |s: &mut State| s.set_filter(filter))
-        .child(text(filter.label()).font(type_::SECTION).color(if on { p.text } else { p.muted }))
+        .child(
+            text(filter.label())
+                .font(type_::SECTION)
+                .color(if on { p.text } else { p.muted }),
+        )
 }
 
 fn tag_chip(p: &Pal, key: impl Into<String>, label: &str, on: bool) -> El {
-    el()
-        .key(key)
+    el().key(key)
         .role("button")
         .label(label)
         .px(7.0)
         .py(2.0)
         .radius(5.0)
-        .fill(if on { p.text.alpha(0.10) } else { Color::TRANSPARENT })
+        .fill(if on {
+            p.text.alpha(0.10)
+        } else {
+            Color::TRANSPARENT
+        })
         .border(1.0, if on { p.line } else { Color::TRANSPARENT })
         .hover_fill(p.card)
-        .child(text(label.to_string()).font(type_::SECTION).color(if on { p.text } else { p.muted }))
+        .child(text(label.to_string()).font(type_::SECTION).color(if on {
+            p.text
+        } else {
+            p.muted
+        }))
 }
 
 /// A two-option switch, e.g. Stereo | 5.1.
 fn seg(p: &Pal, key: impl Into<String>, label: &str, on: bool, enabled: bool) -> El {
-    let color = if on { p.accent } else if enabled { p.muted } else { p.subtle };
+    let color = if on {
+        p.accent
+    } else if enabled {
+        p.muted
+    } else {
+        p.subtle
+    };
     let button = el()
         .key(key)
         .role("button")
@@ -240,7 +256,11 @@ fn seg(p: &Pal, key: impl Into<String>, label: &str, on: bool, enabled: bool) ->
         .px(7.0)
         .py(2.0)
         .radius(4.0)
-        .fill(if on { p.accent.alpha(0.18) } else { Color::TRANSPARENT })
+        .fill(if on {
+            p.accent.alpha(0.18)
+        } else {
+            Color::TRANSPARENT
+        })
         .hover_fill(p.card)
         .child(text(label.to_string()).font(type_::SECTION).color(color));
     if enabled {
@@ -279,17 +299,24 @@ fn sidebar(s: &State, p: &Pal, dark: bool) -> El {
             SideTab::Songs => "side-tab-songs",
             SideTab::Fragments => "side-tab-fragments",
         };
-        el()
-            .key(key)
+        el().key(key)
             .role("tab")
             .label(label.clone())
             .px(8.0)
             .py(3.0)
             .radius(5.0)
-            .fill(if on { p.text.alpha(0.10) } else { Color::TRANSPARENT })
+            .fill(if on {
+                p.text.alpha(0.10)
+            } else {
+                Color::TRANSPARENT
+            })
             .hover_fill(p.card)
             .on_press(move |s: &mut State| s.side_tab = which)
-            .child(text(label).font(type_::SECTION).color(if on { p.text } else { p.muted }))
+            .child(
+                text(label)
+                    .font(type_::SECTION)
+                    .color(if on { p.text } else { p.muted }),
+            )
     };
     let head = row()
         .w_full()
@@ -301,7 +328,11 @@ fn sidebar(s: &State, p: &Pal, dark: bool) -> El {
             icon(p, "sidebar-close", "⟩", "Plegar la barra lateral")
                 .on_press(|s: &mut State| s.sidebar_open = false),
         )
-        .child(tab(SideTab::Songs, format!("Canciones {songs}"), s.side_tab == SideTab::Songs))
+        .child(tab(
+            SideTab::Songs,
+            format!("Canciones {songs}"),
+            s.side_tab == SideTab::Songs,
+        ))
         .child(tab(
             SideTab::Fragments,
             format!("Fragmentos {frags}"),
@@ -351,21 +382,28 @@ fn sidebar(s: &State, p: &Pal, dark: bool) -> El {
 fn rail(s: &State, p: &Pal) -> El {
     let button = |key: &'static str, glyph: &'static str, label: &'static str, which: SideTab| {
         let on = s.side_tab == which;
-        el()
-            .key(key)
+        el().key(key)
             .role("button")
             .label(label)
             .w_full()
             .h(30.0)
             .center()
             .radius(6.0)
-            .fill(if on { p.accent.alpha(0.18) } else { Color::TRANSPARENT })
+            .fill(if on {
+                p.accent.alpha(0.18)
+            } else {
+                Color::TRANSPARENT
+            })
             .hover_fill(p.group)
             .on_press(move |s: &mut State| {
                 s.side_tab = which;
                 s.sidebar_open = true;
             })
-            .child(text(glyph).font(type_::BODY).color(if on { p.accent } else { p.muted }))
+            .child(
+                text(glyph)
+                    .font(type_::BODY)
+                    .color(if on { p.accent } else { p.muted }),
+            )
     };
     col()
         .w(44.0)
@@ -379,7 +417,12 @@ fn rail(s: &State, p: &Pal) -> El {
                 .on_press(|s: &mut State| s.sidebar_open = true),
         )
         .child(button("rail-songs", "♪", "Canciones", SideTab::Songs))
-        .child(button("rail-fragments", "▤", "Fragmentos", SideTab::Fragments))
+        .child(button(
+            "rail-fragments",
+            "▤",
+            "Fragmentos",
+            SideTab::Fragments,
+        ))
         .child(el().grow(1.0))
 }
 
@@ -474,15 +517,15 @@ fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
     for (i, tag) in s.fragment_tags().iter().enumerate() {
         let tag = tag.clone();
         let on = s.frag_filter.as_deref() == Some(tag.as_str());
-        chips.push(
-            tag_chip(p, format!("frag-filter-{i}"), &tag, on).on_press(move |s: &mut State| {
+        chips.push(tag_chip(p, format!("frag-filter-{i}"), &tag, on).on_press(
+            move |s: &mut State| {
                 s.frag_filter = if s.frag_filter.as_deref() == Some(tag.as_str()) {
                     None
                 } else {
                     Some(tag.clone())
                 };
-            }),
-        );
+            },
+        ));
     }
 
     let mut panel = col()
@@ -490,7 +533,14 @@ fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
         .grow(1.0)
         .min_h(0.0)
         .gap(8.0)
-        .child(row().w_full().gap(4.0).items_center().child(name).child(save))
+        .child(
+            row()
+                .w_full()
+                .gap(4.0)
+                .items_center()
+                .child(name)
+                .child(save),
+        )
         .child(tags)
         .child(text(selection).font(type_::MONO_CAPTION).color(p.subtle))
         .child(
@@ -538,10 +588,20 @@ fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
             vec![
                 bulk_icon(p, "bulk-frags-clear", ICON_X, "Limpiar seleccion")
                     .on_press(|s: &mut State| s.frag_sel.clear()),
-                bulk_icon(p, "bulk-frags-merge", ICON_REPEAT, "Unir los fragmentos seleccionados")
-                    .on_press(|s: &mut State| s.bulk_merge_fragments()),
-                bulk_icon(p, "bulk-frags-remove", ICON_TRASH, "Eliminar los fragmentos seleccionados")
-                    .on_press(|s: &mut State| s.bulk_remove_fragments()),
+                bulk_icon(
+                    p,
+                    "bulk-frags-merge",
+                    ICON_REPEAT,
+                    "Unir los fragmentos seleccionados",
+                )
+                .on_press(|s: &mut State| s.bulk_merge_fragments()),
+                bulk_icon(
+                    p,
+                    "bulk-frags-remove",
+                    ICON_TRASH,
+                    "Eliminar los fragmentos seleccionados",
+                )
+                .on_press(|s: &mut State| s.bulk_remove_fragments()),
             ],
         ));
     }
@@ -588,13 +648,29 @@ fn fragment_row(s: &State, p: &Pal, dark: bool, i: usize, f: &library::Fragment)
         .gap(8.0)
         .items_center()
         .radius(8.0)
-        .fill(if s.editing == Some(i) { color.alpha(0.14) } else { Color::TRANSPARENT })
-        .border(1.0, if s.editing == Some(i) { color.alpha(0.4) } else { Color::TRANSPARENT })
+        .fill(if s.editing == Some(i) {
+            color.alpha(0.14)
+        } else {
+            Color::TRANSPARENT
+        })
+        .border(
+            1.0,
+            if s.editing == Some(i) {
+                color.alpha(0.4)
+            } else {
+                Color::TRANSPARENT
+            },
+        )
         .hover_fill(p.group)
         .on_secondary_press(move |s: &mut State, _, _| s.frag_menu = Some(i))
         .child(
-            tick(p, format!("frag-pick-{i}"), s.frag_sel.contains(&i), "Seleccionar fragmento")
-                .on_press(move |s: &mut State| s.toggle_frag_sel(i)),
+            tick(
+                p,
+                format!("frag-pick-{i}"),
+                s.frag_sel.contains(&i),
+                "Seleccionar fragmento",
+            )
+            .on_press(move |s: &mut State| s.toggle_frag_sel(i)),
         )
         .child(el().w(3.0).h(24.0).radius(1.5).fill(color))
         .child(
@@ -613,12 +689,14 @@ fn fragment_row(s: &State, p: &Pal, dark: bool, i: usize, f: &library::Fragment)
                 .child(text(sub).font(type_::MONO_CAPTION).color(color.alpha(0.8))),
         )
         .child(
-            icon(p, format!("play-{i}"), "▶", "Reproducir fragmento").on_press(move |s: &mut State| {
-                s.use_fragment(i);
-                if !s.playing {
-                    s.play_pause();
-                }
-            }),
+            icon(p, format!("play-{i}"), "▶", "Reproducir fragmento").on_press(
+                move |s: &mut State| {
+                    s.use_fragment(i);
+                    if !s.playing {
+                        s.play_pause();
+                    }
+                },
+            ),
         )
         .child(
             icon(p, format!("frag-more-{i}"), "⋮", "Acciones del fragmento")
@@ -628,7 +706,9 @@ fn fragment_row(s: &State, p: &Pal, dark: bool, i: usize, f: &library::Fragment)
 
 /// ⋮ menu on a fragment row.
 fn frag_menu(s: &State, p: &Pal, i: usize) -> El {
-    let Some(f) = s.song().and_then(|song| song.fragments.get(i)) else { return el() };
+    let Some(f) = s.song().and_then(|song| song.fragments.get(i)) else {
+        return el();
+    };
     let cut_at = s.playhead.clamp(f.a + 0.1, f.b - 0.1);
     let panel = col()
         .key("frag-menu")
@@ -654,18 +734,20 @@ fn frag_menu(s: &State, p: &Pal, i: usize) -> El {
             }),
         )
         .child(
-            menuitem(p, "frag-menu-cut", "Cortar en el cursor", true)
-                .on_press(move |s: &mut State| {
+            menuitem(p, "frag-menu-cut", "Cortar en el cursor", true).on_press(
+                move |s: &mut State| {
                     s.frag_menu = None;
                     s.split_fragment(i, cut_at);
-                }),
+                },
+            ),
         )
         .child(
-            menuitem(p, "frag-menu-join", "Incluir en el bucle unido", true)
-                .on_press(move |s: &mut State| {
+            menuitem(p, "frag-menu-join", "Incluir en el bucle unido", true).on_press(
+                move |s: &mut State| {
                     s.frag_menu = None;
                     s.toggle_join(i);
-                }),
+                },
+            ),
         )
         .child(
             menuitem(p, "frag-menu-del", "Eliminar", true).on_press(move |s: &mut State| {
@@ -673,8 +755,7 @@ fn frag_menu(s: &State, p: &Pal, i: usize) -> El {
                 s.remove_fragment(i);
             }),
         );
-    el()
-        .key("frag-menu-layer")
+    el().key("frag-menu-layer")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -729,24 +810,29 @@ fn songs_tab(s: &State, p: &Pal) -> El {
             if let Some(f) = song.fragments.last() {
                 top = top.child(badge(&format!("{:.0}s", f.b - f.a), p.teal));
             }
-            el()
-                .key(format!("song-{i}"))
+            el().key(format!("song-{i}"))
                 .role("button")
                 .label(title)
                 .w_full()
                 .px(8.0)
                 .py(7.0)
                 .radius(8.0)
-                .fill(if selected { p.accent.alpha(0.08) } else { Color::TRANSPARENT })
+                .fill(if selected {
+                    p.accent.alpha(0.08)
+                } else {
+                    Color::TRANSPARENT
+                })
                 .hover_fill(p.group)
                 .on_secondary_press(move |s: &mut State, _, _| s.song_menu = Some(i))
-                .child(tick(
-                    p,
-                    format!("song-pick-{i}"),
-                    s.song_sel.contains(&i),
-                    "Seleccionar canción",
+                .child(
+                    tick(
+                        p,
+                        format!("song-pick-{i}"),
+                        s.song_sel.contains(&i),
+                        "Seleccionar canción",
+                    )
+                    .on_press(move |s: &mut State| s.toggle_song_sel(i)),
                 )
-                .on_press(move |s: &mut State| s.toggle_song_sel(i)))
                 .child(
                     col()
                         .grow(1.0)
@@ -762,8 +848,13 @@ fn songs_tab(s: &State, p: &Pal) -> El {
                         ),
                 )
                 .child(
-                    icon(p, format!("song-more-{i}"), "⋮", "Más acciones de la canción")
-                        .on_press(move |s: &mut State| s.song_menu = Some(i)),
+                    icon(
+                        p,
+                        format!("song-more-{i}"),
+                        "⋮",
+                        "Más acciones de la canción",
+                    )
+                    .on_press(move |s: &mut State| s.song_menu = Some(i)),
                 )
         })
         .collect();
@@ -819,8 +910,13 @@ fn songs_tab(s: &State, p: &Pal) -> El {
             vec![
                 bulk_icon(p, "bulk-songs-clear", ICON_X, "Limpiar seleccion")
                     .on_press(|s: &mut State| s.song_sel.clear()),
-                bulk_icon(p, "bulk-songs-remove", ICON_TRASH, "Quitar las canciones seleccionadas")
-                    .on_press(|s: &mut State| s.bulk_remove_songs()),
+                bulk_icon(
+                    p,
+                    "bulk-songs-remove",
+                    ICON_TRASH,
+                    "Quitar las canciones seleccionadas",
+                )
+                .on_press(|s: &mut State| s.bulk_remove_songs()),
             ],
         ));
     }
@@ -944,8 +1040,7 @@ fn lane_row(
         .child(el().w(level_w).h(4.0).radius(2.0).fill(color.alpha(0.8)));
     let toggle = |key: String, glyph: &'static str, on: bool, mute: bool| {
         let name = if mute { "Silenciar" } else { "Solo" };
-        el()
-            .key(key)
+        el().key(key)
             .role("button")
             .label(name.to_string())
             .w(20.0)
@@ -987,7 +1082,11 @@ fn lane_row(
                         .child(dot(color).w(7.0).h(7.0))
                         .child(text(lane.name.clone()).font(type_::LABEL).color(p.text))
                         .child(el().grow(1.0))
-                        .child(text(lane_status(lane)).font(type_::MONO_CAPTION).color(status_color)),
+                        .child(
+                            text(lane_status(lane))
+                                .font(type_::MONO_CAPTION)
+                                .color(status_color),
+                        ),
                 )
                 .child(
                     row()
@@ -1057,8 +1156,7 @@ fn lane_wave(
         let span_min = span.max(1e-9);
         let grab = |key: String, at: f64, edge_b: bool, label: &str| {
             let x = ((at - start) / span_min) as f32 * w;
-            el()
-                .key(key)
+            el().key(key)
                 .role("slider")
                 .label(label.to_string())
                 .absolute(x - 7.0, 0.0)
@@ -1094,8 +1192,7 @@ fn lane_wave(
         };
         let head_x = ((s.playhead - start) / span_min) as f32 * w;
         wave = wave.child(
-            el()
-                .key("playhead-handle")
+            el().key("playhead-handle")
                 .role("slider")
                 .label("Mover el cursor de reproducción")
                 .absolute(head_x - 7.0, 0.0)
@@ -1161,8 +1258,7 @@ fn overview(s: &State, p: &Pal, dark: bool) -> El {
                         .color(p.subtle),
                 )
                 .child(
-                    el()
-                        .key("clear-lane")
+                    el().key("clear-lane")
                         .role("button")
                         .label("Quitar mute y solo de todos los carriles")
                         .px(7.0)
@@ -1203,11 +1299,7 @@ fn overview(s: &State, p: &Pal, dark: bool) -> El {
                 .gap(4.0)
                 .items_center()
                 .child(dot(*color).w(6.0).h(6.0))
-                .child(
-                    text(name.clone())
-                        .font(type_::MONO_CAPTION)
-                        .color(p.muted),
-                )
+                .child(text(name.clone()).font(type_::MONO_CAPTION).color(p.muted))
         })
         .collect();
     let mut legend_row = row().gap(10.0).items_center().children(legend);
@@ -1226,13 +1318,14 @@ fn overview(s: &State, p: &Pal, dark: bool) -> El {
         .radius(6.0)
         .fill(p.deep)
         .border(1.0, Color::WHITE.alpha(0.05))
-        .child(mini(p, "zoom-out", "−", "Alejar la onda").on_press(|s: &mut State| {
-            let (start, span) = s.view_range();
-            s.zoom_at(1.0 / 1.6, start + span * 0.5);
-        }))
         .child(
-            el()
-                .key("zoom")
+            mini(p, "zoom-out", "−", "Alejar la onda").on_press(|s: &mut State| {
+                let (start, span) = s.view_range();
+                s.zoom_at(1.0 / 1.6, start + span * 0.5);
+            }),
+        )
+        .child(
+            el().key("zoom")
                 .role("button")
                 .label("Volver a la canción entera")
                 .px(4.0)
@@ -1246,10 +1339,12 @@ fn overview(s: &State, p: &Pal, dark: bool) -> El {
                         .color(p.text),
                 ),
         )
-        .child(mini(p, "zoom-in", "+", "Acercar la onda").on_press(|s: &mut State| {
-            let (start, span) = s.view_range();
-            s.zoom_at(1.6, start + span * 0.5);
-        }));
+        .child(
+            mini(p, "zoom-in", "+", "Acercar la onda").on_press(|s: &mut State| {
+                let (start, span) = s.view_range();
+                s.zoom_at(1.6, start + span * 0.5);
+            }),
+        );
 
     let mut nav = el()
         .w_full()
@@ -1303,20 +1398,34 @@ fn overview(s: &State, p: &Pal, dark: bool) -> El {
                             .unwrap_or(0.0);
                         let half = (peak * (mid - 2.0)).max(0.5);
                         let x = col as f32 + 0.5;
-                        shape = shape.line([x, mid - half], [x, mid + half], 1.0, LineCap::Butt, wave);
+                        shape =
+                            shape.line([x, mid - half], [x, mid + half], 1.0, LineCap::Butt, wave);
                     }
                     for (fa, fb, color) in &frag_bands {
                         let x0 = (*fa / d) as f32 * w;
                         let x1 = (*fb / d) as f32 * w;
-                        shape = shape.fill(vec![[x0, 0.0], [x1, 0.0], [x1, h], [x0, h]], color.alpha(0.35));
+                        shape = shape.fill(
+                            vec![[x0, 0.0], [x1, 0.0], [x1, h], [x0, h]],
+                            color.alpha(0.35),
+                        );
                     }
                     let x0 = (start / d) as f32 * w;
                     let x1 = ((start + span) / d) as f32 * w;
-                    shape = shape.rounded_rect([x0, 0.0, (x1 - x0).max(2.0), h], 3.0, accent.alpha(0.18));
+                    shape = shape.rounded_rect(
+                        [x0, 0.0, (x1 - x0).max(2.0), h],
+                        3.0,
+                        accent.alpha(0.18),
+                    );
                     shape = shape.line([x0, 0.0], [x0, h], 1.5, LineCap::Butt, accent);
                     shape = shape.line([x1, 0.0], [x1, h], 1.5, LineCap::Butt, accent.alpha(0.7));
                     let xh = (head_t / d) as f32 * w;
-                    shape.line([xh, 0.0], [xh, h], 1.0, LineCap::Butt, Color::WHITE.alpha(0.7))
+                    shape.line(
+                        [xh, 0.0],
+                        [xh, h],
+                        1.0,
+                        LineCap::Butt,
+                        Color::WHITE.alpha(0.7),
+                    )
                 })
                 .w_full()
                 .h_full(),
@@ -1397,7 +1506,11 @@ fn empty(s: &State, p: &Pal, dark: bool) -> El {
         .grow(1.0)
         .center()
         .gap(12.0)
-        .child(text("Todavía no hay canciones").font(type_::TITLE).color(p.text))
+        .child(
+            text("Todavía no hay canciones")
+                .font(type_::TITLE)
+                .color(p.text),
+        )
         .child(
             text("Añade un mp3, flac o wav, o arrástralo aquí, para practicar por fragmentos.")
                 .font(type_::BODY)
@@ -1449,8 +1562,7 @@ fn mode_switch(s: &State, p: &Pal) -> El {
             );
         if multi && count > 0 {
             button = button.child(
-                el()
-                    .px(5.0)
+                el().px(5.0)
                     .py(1.0)
                     .radius(4.0)
                     .fill(p.accent.alpha(0.2))
@@ -1479,7 +1591,9 @@ fn mode_switch(s: &State, p: &Pal) -> El {
 
 fn header(s: &State, p: &Pal, dark: bool) -> El {
     let _ = dark;
-    let title = s.song().map_or_else(|| "Sin canción".to_string(), |song| song.name());
+    let title = s
+        .song()
+        .map_or_else(|| "Sin canción".to_string(), |song| song.name());
     let folder = s.song().and_then(|song| song.folder());
     let mut head = row()
         .w_full()
@@ -1489,8 +1603,7 @@ fn header(s: &State, p: &Pal, dark: bool) -> El {
         .child(text(title).font(type_::TITLE).color(p.text));
     if let Some(folder) = folder {
         head = head.child(
-            el()
-                .px(7.0)
+            el().px(7.0)
                 .py(2.0)
                 .radius(5.0)
                 .fill(Color::WHITE.alpha(0.05))
@@ -1518,22 +1631,19 @@ fn header(s: &State, p: &Pal, dark: bool) -> El {
                 ),
         );
     }
-    head = head
-        .child(mode_switch(s, p))
-        .child(
-            el()
-                .key("separate-stems")
-                .role("button")
-                .label("Separar stems…")
-                .px(10.0)
-                .py(5.0)
-                .radius(7.0)
-                .fill(p.panel)
-                .border(1.0, p.line)
-                .hover_fill(p.card)
-                .on_press(|s: &mut State| s.stems.open())
-                .child(text("Separar stems…").font(type_::LABEL).color(p.text)),
-        );
+    head = head.child(mode_switch(s, p)).child(
+        el().key("separate-stems")
+            .role("button")
+            .label("Separar stems…")
+            .px(10.0)
+            .py(5.0)
+            .radius(7.0)
+            .fill(p.panel)
+            .border(1.0, p.line)
+            .hover_fill(p.card)
+            .on_press(|s: &mut State| s.stems.open())
+            .child(text("Separar stems…").font(type_::LABEL).color(p.text)),
+    );
     head
 }
 
@@ -1620,7 +1730,9 @@ fn ab_drag(s: &mut State, d: &mut Drag, tx: &mut Tx) {
                 s.sync_engine();
                 return;
             }
-            let (Some(a), Some(b)) = (s.a, s.b) else { return };
+            let (Some(a), Some(b)) = (s.a, s.b) else {
+                return;
+            };
             if b - a < 0.15 {
                 // a click, not a drag: drop the degenerate selection and jump there,
                 // even mid-playback, like any player's scrub bar
@@ -1668,7 +1780,10 @@ fn wave_shape(
             if x1 - x0 < 1.0 {
                 continue;
             }
-            shape = shape.fill(vec![[x0, 0.0], [x1, 0.0], [x1, h], [x0, h]], color.alpha(0.18));
+            shape = shape.fill(
+                vec![[x0, 0.0], [x1, 0.0], [x1, h], [x0, h]],
+                color.alpha(0.18),
+            );
             shape = shape.line([x0, 0.0], [x0, h], 1.5, LineCap::Butt, color.alpha(0.45));
             shape = shape.rounded_rect([x0, h - 3.0, x1 - x0, 3.0], 1.5, color.alpha(0.9));
         }
@@ -1687,11 +1802,7 @@ fn wave_shape(
                 while i < f1 {
                     let base = i * ch;
                     let value = match pick {
-                        Some(channel) => samples
-                            .get(base + channel)
-                            .copied()
-                            .unwrap_or(0.0)
-                            .abs(),
+                        Some(channel) => samples.get(base + channel).copied().unwrap_or(0.0).abs(),
                         None if ch == 1 => samples.get(base).copied().unwrap_or(0.0).abs(),
                         None => samples
                             .get(base)
@@ -1713,7 +1824,10 @@ fn wave_shape(
         if let (Some(a), Some(b)) = (a, b) {
             let (x0, x1) = (x_of(a), x_of(b));
             if x1 > x0 {
-                shape = shape.fill(vec![[x0, 0.0], [x1, 0.0], [x1, h], [x0, h]], accent.alpha(0.30));
+                shape = shape.fill(
+                    vec![[x0, 0.0], [x1, 0.0], [x1, h], [x0, h]],
+                    accent.alpha(0.30),
+                );
                 shape = shape.rounded_rect([x0 - 3.0, 0.0, 6.0, 16.0], 3.0, accent);
                 shape = shape.rounded_rect([x1 - 3.0, h - 16.0, 6.0, 16.0], 3.0, accent);
                 shape = shape.line([x0, 0.0], [x0, h], 2.0, LineCap::Butt, accent);
@@ -1727,8 +1841,7 @@ fn wave_shape(
 }
 
 fn mini(p: &Pal, key: &str, glyph: &str, name: &str) -> El {
-    el()
-        .key(key.to_string())
+    el().key(key.to_string())
         .role("button")
         .label(name.to_string())
         .w(18.0)
@@ -1736,12 +1849,15 @@ fn mini(p: &Pal, key: &str, glyph: &str, name: &str) -> El {
         .center()
         .radius(3.0)
         .hover_fill(p.card)
-        .child(text(glyph.to_string()).font(type_::MONO_CAPTION).color(p.muted))
+        .child(
+            text(glyph.to_string())
+                .font(type_::MONO_CAPTION)
+                .color(p.muted),
+        )
 }
 
 fn ab(p: &Pal, key: &str, label: &'static str, name: &str) -> El {
-    el()
-        .key(key.to_string())
+    el().key(key.to_string())
         .role("button")
         .label(name.to_string())
         .w(26.0)
@@ -1758,7 +1874,11 @@ fn ab(p: &Pal, key: &str, label: &'static str, name: &str) -> El {
                 s.mark_b();
             }
         })
-        .child(text(label.to_string()).font(type_::MONO_CAPTION).color(p.accent))
+        .child(
+            text(label.to_string())
+                .font(type_::MONO_CAPTION)
+                .color(p.accent),
+        )
 }
 
 fn transport(s: &State, p: &Pal) -> El {
@@ -1776,8 +1896,7 @@ fn transport(s: &State, p: &Pal) -> El {
         outlined(p, "skip-fwd", "+5s").on_press(|s: &mut State| s.skip(5.0)),
     ];
     let tool = |key: &'static str, label: &'static str, glyph: &'static str, color: Color| {
-        el()
-            .key(key)
+        el().key(key)
             .role("button")
             .label(label)
             .w(26.0)
@@ -1803,12 +1922,27 @@ fn transport(s: &State, p: &Pal) -> El {
         .h(26.0)
         .center()
         .radius(6.0)
-        .fill(if s.looping { p.accent.alpha(0.20) } else { p.card })
-        .border(1.0, if s.looping { p.accent.alpha(0.55) } else { p.line })
+        .fill(if s.looping {
+            p.accent.alpha(0.20)
+        } else {
+            p.card
+        })
+        .border(
+            1.0,
+            if s.looping {
+                p.accent.alpha(0.55)
+            } else {
+                p.line
+            },
+        )
         .hover_fill(p.group)
         .on_press(|s: &mut State| s.toggle_loop())
         .child(line_icon(
-            if s.looping { p.accent } else { p.muted.alpha(0.6) },
+            if s.looping {
+                p.accent
+            } else {
+                p.muted.alpha(0.6)
+            },
             ICON_REPEAT,
         ));
     let right = vec![
@@ -1835,7 +1969,11 @@ fn transport(s: &State, p: &Pal) -> El {
                 .radius(6.0)
                 .fill(p.card)
                 .border(1.0, p.line)
-                .child(text(timecode(s.playhead)).font(type_::MONO_CAPTION).color(p.text))
+                .child(
+                    text(timecode(s.playhead))
+                        .font(type_::MONO_CAPTION)
+                        .color(p.text),
+                )
                 .child(text("/").font(type_::MONO_CAPTION).color(p.subtle))
                 .child(
                     text(timecode(s.duration()))
@@ -1856,8 +1994,7 @@ fn practice(s: &State, p: &Pal) -> El {
         .map(|value| {
             let value = *value;
             let on = (s.speed - value).abs() < 0.005;
-            el()
-                .key(format!("preset-{}", (value * 100.0).round() as u32))
+            el().key(format!("preset-{}", (value * 100.0).round() as u32))
                 .role("button")
                 .label(format!("{value:.2}×"))
                 .px(9.0)
@@ -1881,11 +2018,25 @@ fn practice(s: &State, p: &Pal) -> El {
         .h(26.0)
         .center()
         .radius(6.0)
-        .fill(if s.metro_on { p.accent.alpha(0.20) } else { p.card })
-        .border(1.0, if s.metro_on { p.accent.alpha(0.55) } else { p.line })
+        .fill(if s.metro_on {
+            p.accent.alpha(0.20)
+        } else {
+            p.card
+        })
+        .border(
+            1.0,
+            if s.metro_on {
+                p.accent.alpha(0.55)
+            } else {
+                p.line
+            },
+        )
         .hover_fill(p.group)
         .on_press(|s: &mut State| s.toggle_metro())
-        .child(line_icon(if s.metro_on { p.accent } else { p.muted }, ICON_METRONOME));
+        .child(line_icon(
+            if s.metro_on { p.accent } else { p.muted },
+            ICON_METRONOME,
+        ));
     let beats = el()
         .key("beats")
         .role("button")
@@ -1897,7 +2048,11 @@ fn practice(s: &State, p: &Pal) -> El {
         .border(1.0, p.line)
         .hover_fill(p.group)
         .on_press(|s: &mut State| s.cycle_beat())
-        .child(text(format!("{}/4", s.beat)).font(type_::BODY).color(p.text));
+        .child(
+            text(format!("{}/4", s.beat))
+                .font(type_::BODY)
+                .color(p.text),
+        );
     let pulse: Vec<El> = (1..=s.beat as usize)
         .map(|n| {
             dot(if n == 1 {
@@ -1942,8 +2097,7 @@ fn practice(s: &State, p: &Pal) -> El {
             None => format!("Auto · {bpm:.0}"),
         };
         row_body = row_body.child(
-            tag_chip(p, "bpm-auto", &label, on)
-                .on_press(|s: &mut State| s.apply_detected_tempo()),
+            tag_chip(p, "bpm-auto", &label, on).on_press(|s: &mut State| s.apply_detected_tempo()),
         );
     }
     row_body = row_body
@@ -1960,8 +2114,7 @@ fn practice(s: &State, p: &Pal) -> El {
             ],
         ))
         .child(
-            el()
-                .key("speed-reset")
+            el().key("speed-reset")
                 .role("button")
                 .label("Volver a 1.00×")
                 .px(4.0)
@@ -1985,8 +2138,7 @@ fn practice(s: &State, p: &Pal) -> El {
 /// The way into phase 2: the install dialog, or the separation picker once ready.
 fn stems_button(s: &State, p: &Pal) -> El {
     let ready = s.stems.installed();
-    el()
-        .key("stems")
+    el().key("stems")
         .role("button")
         .label("Stems")
         .px(10.0)
@@ -2006,8 +2158,7 @@ fn stems_button(s: &State, p: &Pal) -> El {
 }
 
 fn icon(p: &Pal, key: impl Into<String>, glyph: &str, name: &str) -> El {
-    el()
-        .key(key)
+    el().key(key)
         .role("button")
         .label(name)
         .w(26.0)
@@ -2022,7 +2173,9 @@ fn icon(p: &Pal, key: impl Into<String>, glyph: &str, name: &str) -> El {
 /// A stroked 24×24 line icon, as in the mock's SVGs.
 fn line_icon(color: Color, d: &'static str) -> El {
     canvas_with(move |_: [f32; 2], _: f32| {
-        Shape::new().stroke_svg(d, 1.8, LineCap::Round, color).view_box(24.0, 24.0)
+        Shape::new()
+            .stroke_svg(d, 1.8, LineCap::Round, color)
+            .view_box(24.0, 24.0)
     })
     .w(14.0)
     .h(14.0)
@@ -2030,8 +2183,7 @@ fn line_icon(color: Color, d: &'static str) -> El {
 
 /// A bare icon button for list actions (clear, delete, merge).
 fn bulk_icon(p: &Pal, key: impl Into<String>, d: &'static str, name: &str) -> El {
-    el()
-        .key(key)
+    el().key(key)
         .role("button")
         .label(name)
         .w(24.0)
@@ -2044,8 +2196,7 @@ fn bulk_icon(p: &Pal, key: impl Into<String>, d: &'static str, name: &str) -> El
 }
 
 fn tick(p: &Pal, key: impl Into<String>, on: bool, name: &str) -> El {
-    el()
-        .key(key)
+    el().key(key)
         .role("checkbox")
         .label(name)
         .checked(on)
@@ -2057,7 +2208,11 @@ fn tick(p: &Pal, key: impl Into<String>, on: bool, name: &str) -> El {
         .border(1.0, if on { p.accent } else { p.line })
         .hover_fill(p.group)
         .press_fill(p.group)
-        .child(text(if on { "✓" } else { "" }).font(type_::LABEL).color(Color::WHITE))
+        .child(
+            text(if on { "✓" } else { "" })
+                .font(type_::LABEL)
+                .color(Color::WHITE),
+        )
 }
 
 fn settings_panel(s: &State, p: &Pal) -> El {
@@ -2077,8 +2232,7 @@ fn settings_panel(s: &State, p: &Pal) -> El {
                 .items_center()
                 .child(text(*label).font(type_::LABEL).color(p.text).grow(1.0))
                 .child(
-                    el()
-                        .key(format!("bind-{action}"))
+                    el().key(format!("bind-{action}"))
                         .role("button")
                         .label(shown.clone())
                         .px(10.0)
@@ -2090,11 +2244,11 @@ fn settings_panel(s: &State, p: &Pal) -> El {
                         .on_press(move |s: &mut State| {
                             s.capturing = Some(action.to_string());
                         })
-                        .child(
-                            text(shown)
-                                .font(type_::MONO_CAPTION)
-                                .color(if capturing { Color::WHITE } else { p.text }),
-                        ),
+                        .child(text(shown).font(type_::MONO_CAPTION).color(if capturing {
+                            Color::WHITE
+                        } else {
+                            p.text
+                        })),
                 )
         })
         .collect();
@@ -2145,8 +2299,7 @@ fn settings_panel(s: &State, p: &Pal) -> El {
 }
 
 fn badge(label: &str, color: Color) -> El {
-    el()
-        .px(7.0)
+    el().px(7.0)
         .py(2.0)
         .radius(5.0)
         .fill(color.alpha(0.14))
@@ -2156,7 +2309,12 @@ fn badge(label: &str, color: Color) -> El {
 
 fn progress_bar(p: &Pal, frac: f32, h: f32) -> El {
     let frac = frac.clamp(0.0, 1.0);
-    let mut bar = row().w_full().h(h).radius(h * 0.5).fill(p.deep).clip_rounded(h * 0.5);
+    let mut bar = row()
+        .w_full()
+        .h(h)
+        .radius(h * 0.5)
+        .fill(p.deep)
+        .clip_rounded(h * 0.5);
     if frac > 0.0 {
         bar = bar.child(el().w_frac(frac).h(h).fill(p.accent));
     }
@@ -2170,7 +2328,12 @@ fn spec_row(p: &Pal, label: &str, value: String, color: Color) -> El {
         .items_center()
         .child(text(label).font(type_::LABEL).color(p.muted))
         .child(el().grow(1.0))
-        .child(text(value).font(type_::MONO_CAPTION).color(color).truncate())
+        .child(
+            text(value)
+                .font(type_::MONO_CAPTION)
+                .color(color)
+                .truncate(),
+        )
 }
 
 fn install_stage(s: &State) -> usize {
@@ -2196,12 +2359,26 @@ fn install_step(s: &State, p: &Pal, i: usize, title: &str, sub: &str) -> El {
         .w(16.0)
         .h(16.0)
         .radius(8.0)
-        .fill(if done { p.teal } else if active { p.accent } else { p.card })
+        .fill(if done {
+            p.teal
+        } else if active {
+            p.accent
+        } else {
+            p.card
+        })
         .center()
         .child(
-            text(if done { "✓".to_string() } else { format!("{}", i + 1) })
-                .font(type_::MONO_CAPTION)
-                .color(if done || active { Color::WHITE } else { p.muted }),
+            text(if done {
+                "✓".to_string()
+            } else {
+                format!("{}", i + 1)
+            })
+            .font(type_::MONO_CAPTION)
+            .color(if done || active {
+                Color::WHITE
+            } else {
+                p.muted
+            }),
         );
     col()
         .w_frac(0.235)
@@ -2210,7 +2387,11 @@ fn install_step(s: &State, p: &Pal, i: usize, title: &str, sub: &str) -> El {
         .gap(5.0)
         .padding(10.0)
         .radius(9.0)
-        .fill(if active { p.accent.alpha(0.08) } else { p.group })
+        .fill(if active {
+            p.accent.alpha(0.08)
+        } else {
+            p.group
+        })
         .border(1.0, if active { p.accent.alpha(0.45) } else { p.line })
         .child(
             row()
@@ -2220,7 +2401,12 @@ fn install_step(s: &State, p: &Pal, i: usize, title: &str, sub: &str) -> El {
                 .child(circle)
                 .child(text(title).font(type_::LABEL).color(p.text).truncate()),
         )
-        .child(text(sub).font(type_::MONO_CAPTION).color(p.muted).truncate())
+        .child(
+            text(sub)
+                .font(type_::MONO_CAPTION)
+                .color(p.muted)
+                .truncate(),
+        )
 }
 
 fn install_panel(s: &State, p: &Pal) -> El {
@@ -2228,8 +2414,20 @@ fn install_panel(s: &State, p: &Pal) -> El {
     let ready = s.stems.installed();
     let busy = s.stems.busy;
     let amber = c("#F59E0B");
-    let state_label = if ready { "Listo" } else if busy { "Instalando" } else { "Pendiente" };
-    let state_color = if ready { p.teal } else if busy { p.accent } else { p.muted };
+    let state_label = if ready {
+        "Listo"
+    } else if busy {
+        "Instalando"
+    } else {
+        "Pendiente"
+    };
+    let state_color = if ready {
+        p.teal
+    } else if busy {
+        p.accent
+    } else {
+        p.muted
+    };
     let space = if hw.free_gb > 0.0 {
         format!("~{:.1} GB · {:.1} GB libres", stems::NEEDED_GB, hw.free_gb)
     } else {
@@ -2242,22 +2440,40 @@ fn install_panel(s: &State, p: &Pal) -> El {
         .gap(8.0)
         .items_center()
         .child(install_step(s, p, 0, "Python 3.11", "Portable · ~42 MB"))
-        .child(install_step(s, p, 1, "venv aislado", "Sin tocar el sistema"))
-        .child(install_step(s, p, 2, "audio-separator", "Con PyTorch y ONNX"))
-        .child(install_step(s, p, 3, "Catálogo JSON", "Modelos disponibles"));
+        .child(install_step(
+            s,
+            p,
+            1,
+            "venv aislado",
+            "Sin tocar el sistema",
+        ))
+        .child(install_step(
+            s,
+            p,
+            2,
+            "audio-separator",
+            "Con PyTorch y ONNX",
+        ))
+        .child(install_step(
+            s,
+            p,
+            3,
+            "Catálogo JSON",
+            "Modelos disponibles",
+        ));
 
-    let note_color = if s.stems.error.is_some() { c("#F87171") } else { p.muted };
-    let note = s
-        .stems
-        .error
-        .clone()
-        .unwrap_or_else(|| {
-            if ready {
-                format!("Entorno listo en {}", s.stems.base.display())
-            } else {
-                s.stems.note.clone()
-            }
-        });
+    let note_color = if s.stems.error.is_some() {
+        c("#F87171")
+    } else {
+        p.muted
+    };
+    let note = s.stems.error.clone().unwrap_or_else(|| {
+        if ready {
+            format!("Entorno listo en {}", s.stems.base.display())
+        } else {
+            s.stems.note.clone()
+        }
+    });
 
     let folder = el()
         .key("stems-folder")
@@ -2287,7 +2503,11 @@ fn install_panel(s: &State, p: &Pal) -> El {
                 Err(e) => s.stems.error = Some(format!("Diálogo: {e}")),
             });
         })
-        .child(text("Elegir carpeta de caché…").font(type_::BODY).color(p.text));
+        .child(
+            text("Elegir carpeta de caché…")
+                .font(type_::BODY)
+                .color(p.text),
+        );
 
     let primary_button = if ready {
         primary(p, "stems-install-close", "Cerrar").on_press(|s: &mut State| s.stems.close())
@@ -2469,9 +2689,17 @@ fn model_row(s: &State, p: &Pal, model: &stems::Model) -> El {
     let (vram, ram, load) = stems::estimate(&model.filename);
     let runtime = s.stems.runtime(model);
     let accelerated = s.stems.accelerated(model);
-    let tint = if accelerated { model_load_color(p, load) } else { p.muted };
+    let tint = if accelerated {
+        model_load_color(p, load)
+    } else {
+        p.muted
+    };
     let cached = s.stems.cached(model);
-    let first = s.stems.models.first().is_some_and(|m| m.filename == model.filename);
+    let first = s
+        .stems
+        .models
+        .first()
+        .is_some_and(|m| m.filename == model.filename);
     let label = if first {
         "Recomendado".to_string()
     } else if load == "Ajustado" {
@@ -2479,7 +2707,10 @@ fn model_row(s: &State, p: &Pal, model: &stems::Model) -> El {
     } else {
         format!("{} stems", model.stems.len())
     };
-    let mut badges = row().gap(6.0).items_center().child(badge(&label, if first { p.accent } else { p.muted }));
+    let mut badges = row()
+        .gap(6.0)
+        .items_center()
+        .child(badge(&label, if first { p.accent } else { p.muted }));
     if s.stems.gpu().is_some() && !accelerated {
         badges = badges.child(badge("Solo CPU", p.muted));
     }
@@ -2495,8 +2726,7 @@ fn model_row(s: &State, p: &Pal, model: &stems::Model) -> El {
         radio
     };
     let filename = model.filename.clone();
-    el()
-        .key(format!("model-{}", model.filename))
+    el().key(format!("model-{}", model.filename))
         .role("radio")
         .label(model.filename.clone())
         .w_full()
@@ -2526,7 +2756,12 @@ fn model_row(s: &State, p: &Pal, model: &stems::Model) -> El {
                         )
                         .child(badges),
                 )
-                .child(text(model_desc(model)).font(type_::MONO_CAPTION).color(p.muted).truncate())
+                .child(
+                    text(model_desc(model))
+                        .font(type_::MONO_CAPTION)
+                        .color(p.muted)
+                        .truncate(),
+                )
                 .child(
                     row()
                         .w_full()
@@ -2549,7 +2784,11 @@ fn model_row(s: &State, p: &Pal, model: &stems::Model) -> El {
                                 .color(p.muted),
                         )
                         .child(badge(
-                            if cached { "Descargado" } else { "Sin descargar" },
+                            if cached {
+                                "Descargado"
+                            } else {
+                                "Sin descargar"
+                            },
                             if cached { p.teal } else { p.muted },
                         )),
                 ),
@@ -2595,7 +2834,12 @@ fn separate_panel(s: &State, p: &Pal) -> El {
     let stems_list: Vec<(String, StemState)> = if s.stems.sep_stems.is_empty() {
         s.stems
             .model()
-            .map(|m| m.stems.iter().map(|n| (n.clone(), StemState::Queued)).collect())
+            .map(|m| {
+                m.stems
+                    .iter()
+                    .map(|n| (n.clone(), StemState::Queued))
+                    .collect()
+            })
             .unwrap_or_default()
     } else {
         s.stems.sep_stems.clone()
@@ -2615,7 +2859,11 @@ fn separate_panel(s: &State, p: &Pal) -> El {
                 .child(dot(color))
                 .child(text(cap_first(name)).font(type_::BODY).color(p.text))
                 .child(el().grow(1.0))
-                .child(text(stem_state_label(*state)).font(type_::MONO_CAPTION).color(color))
+                .child(
+                    text(stem_state_label(*state))
+                        .font(type_::MONO_CAPTION)
+                        .color(color),
+                )
         })
         .collect();
     let progress = if s.stems.separating {
@@ -2655,7 +2903,10 @@ fn separate_panel(s: &State, p: &Pal) -> El {
     let hint = if s.stems.separating {
         "Puedes cerrar y seguir practicando.".to_string()
     } else if !s.stems.outputs.is_empty() {
-        format!("Modelo: {separator} · {} pistas escritas", s.stems.outputs.len())
+        format!(
+            "Modelo: {separator} · {} pistas escritas",
+            s.stems.outputs.len()
+        )
     } else {
         format!("Modelo: {separator} · Puedes cerrar y seguir practicando")
     };
@@ -2705,8 +2956,7 @@ fn separate_panel(s: &State, p: &Pal) -> El {
         "Entorno aún no instalado".to_string()
     };
 
-    el()
-        .key("stems-separate-overlay")
+    el().key("stems-separate-overlay")
         .role("dialog")
         .label("Separar stems")
         .absolute(0.0, 0.0)
@@ -2735,7 +2985,11 @@ fn separate_panel(s: &State, p: &Pal) -> El {
                         .child(badge(&badge_label, p.muted))
                         .child(el().grow(1.0))
                         .child(dot(p.teal))
-                        .child(text("Entorno listo").font(type_::MONO_CAPTION).color(p.teal)),
+                        .child(
+                            text("Entorno listo")
+                                .font(type_::MONO_CAPTION)
+                                .color(p.teal),
+                        ),
                 )
                 .child(text(env_line).font(type_::MONO_CAPTION).color(p.muted))
                 .child(
@@ -2763,35 +3017,44 @@ fn separate_panel(s: &State, p: &Pal) -> El {
                                                 .font(type_::MONO_CAPTION)
                                                 .color(p.muted),
                                         )
-                                        .child(flat(p, "stems-models", "Usar modelos descargados…").on_press_tx(
-                                            |s: &mut State, tx: &mut Tx| {
-                                                let options = FileDialogOptions {
-                                                    title: "Elige un modelo ya descargado".into(),
-                                                    directory: Some(s.stems.models_dir.clone()),
-                                                    file_name: None,
-                                                    filters: vec![(
-                                                        "Modelos".into(),
-                                                        ["ckpt", "onnx", "pth", "yaml", "th"]
-                                                            .map(String::from)
-                                                            .to_vec(),
-                                                    )],
-                                                    add_to_recent: true,
-                                                };
-                                                tx.open_file(options, |s: &mut State, result, _tx| {
-                                                    match result {
-                                                        Ok(Some(file)) => {
-                                                            if let Some(dir) = file.parent() {
-                                                                s.settings.stem_models = Some(dir.to_path_buf());
-                                                                s.settings.save();
-                                                                s.stems.set_models_dir(dir.to_path_buf());
+                                        .child(
+                                            flat(p, "stems-models", "Usar modelos descargados…")
+                                                .on_press_tx(|s: &mut State, tx: &mut Tx| {
+                                                    let options = FileDialogOptions {
+                                                        title: "Elige un modelo ya descargado"
+                                                            .into(),
+                                                        directory: Some(s.stems.models_dir.clone()),
+                                                        file_name: None,
+                                                        filters: vec![(
+                                                            "Modelos".into(),
+                                                            ["ckpt", "onnx", "pth", "yaml", "th"]
+                                                                .map(String::from)
+                                                                .to_vec(),
+                                                        )],
+                                                        add_to_recent: true,
+                                                    };
+                                                    tx.open_file(
+                                                        options,
+                                                        |s: &mut State, result, _tx| match result {
+                                                            Ok(Some(file)) => {
+                                                                if let Some(dir) = file.parent() {
+                                                                    s.settings.stem_models =
+                                                                        Some(dir.to_path_buf());
+                                                                    s.settings.save();
+                                                                    s.stems.set_models_dir(
+                                                                        dir.to_path_buf(),
+                                                                    );
+                                                                }
                                                             }
-                                                        }
-                                                        Ok(None) => {}
-                                                        Err(e) => s.stems.error = Some(format!("Diálogo: {e}")),
-                                                    }
-                                                });
-                                            },
-                                        ))
+                                                            Ok(None) => {}
+                                                            Err(e) => {
+                                                                s.stems.error =
+                                                                    Some(format!("Diálogo: {e}"))
+                                                            }
+                                                        },
+                                                    );
+                                                }),
+                                        )
                                         .child(
                                             text("-l --list_format json")
                                                 .font(type_::MONO_CAPTION)
@@ -2831,21 +3094,23 @@ fn separate_panel(s: &State, p: &Pal) -> El {
                                         ),
                                 )
                                 .child(progress_bar(p, progress / 100.0, 6.0))
-                                .child(
-                                    text(progress_note)
-                                        .font(type_::MONO_CAPTION)
-                                        .color(p.muted),
-                                )
+                                .child(text(progress_note).font(type_::MONO_CAPTION).color(p.muted))
                                 .children(timing.map_or_else(Vec::new, |t| {
-                                    vec![text(t)
-                                        .key("stems-estimate")
-                                        .font(type_::MONO_CAPTION)
-                                        .color(p.subtle)]
+                                    vec![
+                                        text(t)
+                                            .key("stems-estimate")
+                                            .font(type_::MONO_CAPTION)
+                                            .color(p.subtle),
+                                    ]
                                 }))
                                 .children(if err_note.is_empty() {
                                     Vec::new()
                                 } else {
-                                    vec![text(err_note).font(type_::MONO_CAPTION).color(c("#F87171"))]
+                                    vec![
+                                        text(err_note)
+                                            .font(type_::MONO_CAPTION)
+                                            .color(c("#F87171")),
+                                    ]
                                 })
                                 .child(el().w_full().h(1.0).fill(p.line))
                                 .child(
@@ -2913,14 +3178,18 @@ fn song_menu(s: &State, p: &Pal, i: usize) -> El {
                 .on_press(move |s: &mut State| s.remove_song(i)),
         )
         .child(
-            menuitem(p, "song-menu-reveal", "Abrir canción en el Explorador", true).on_press(
-                move |s: &mut State| {
-                    if let Some(song) = s.lib.songs.get(i) {
-                        crate::reveal(&song.path, true);
-                    }
-                    s.song_menu = None;
-                },
-            ),
+            menuitem(
+                p,
+                "song-menu-reveal",
+                "Abrir canción en el Explorador",
+                true,
+            )
+            .on_press(move |s: &mut State| {
+                if let Some(song) = s.lib.songs.get(i) {
+                    crate::reveal(&song.path, true);
+                }
+                s.song_menu = None;
+            }),
         );
     panel = match stems_dir {
         Some(dir) => panel.child(
@@ -2931,11 +3200,15 @@ fn song_menu(s: &State, p: &Pal, i: usize) -> El {
                 },
             ),
         ),
-        None => panel.child(menuitem(p, "song-menu-stems", "Abrir carpeta de stems", false)),
+        None => panel.child(menuitem(
+            p,
+            "song-menu-stems",
+            "Abrir carpeta de stems",
+            false,
+        )),
     };
 
-    el()
-        .key("song-menu-layer")
+    el().key("song-menu-layer")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -2961,9 +3234,3 @@ fn menuitem(p: &Pal, key: &str, label: &str, enabled: bool) -> El {
         item.disabled(true)
     }
 }
-
-
-
-
-
-

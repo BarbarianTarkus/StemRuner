@@ -66,7 +66,9 @@ fn store() -> Option<PathBuf> {
 
 impl Settings {
     pub fn load() -> Self {
-        let Some(path) = store() else { return Self::default() };
+        let Some(path) = store() else {
+            return Self::default();
+        };
         let mut s: Self = std::fs::read(&path)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())

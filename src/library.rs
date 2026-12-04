@@ -58,15 +58,18 @@ impl Song {
     }
 
     pub fn name(&self) -> String {
-        self.path
-            .file_stem()
-            .map_or_else(|| self.path.display().to_string(), |n| n.to_string_lossy().into_owned())
+        self.path.file_stem().map_or_else(
+            || self.path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        )
     }
 }
 
 /// The app's data folder, shared with `settings.json`.
 pub fn store_dir() -> Option<PathBuf> {
-    let base = std::env::var_os("APPDATA").map(PathBuf::from).or_else(|| std::env::current_dir().ok())?;
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_dir().ok())?;
     Some(base.join("StemRuner"))
 }
 
@@ -102,7 +105,12 @@ impl Library {
         if let Some(i) = self.songs.iter().position(|s| s.path == path) {
             return i;
         }
-        self.songs.push(Song { path, fragments: Vec::new(), secs: None, added: now() });
+        self.songs.push(Song {
+            path,
+            fragments: Vec::new(),
+            secs: None,
+            added: now(),
+        });
         self.save();
         self.songs.len() - 1
     }
@@ -121,7 +129,9 @@ pub fn now() -> u64 {
 
 /// "Hoy", "Ayer" or "12 mar" for a unix timestamp.
 pub fn date_label(at: u64) -> String {
-    const MONTHS: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+    const MONTHS: [&str; 12] = [
+        "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic",
+    ];
     let day = |secs: u64| secs / 86_400;
     let today = day(now());
     let when = day(at);

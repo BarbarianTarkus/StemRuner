@@ -26,7 +26,11 @@ pub fn analyze(samples: &[f32], rate: u32) -> Option<Tempo> {
     let frames = samples.len() / 2;
     // A minute from the middle: intros and outros often have no steady pulse.
     let window = (60.0 * rate as f32) as usize;
-    let (start, len) = if frames > window { ((frames - window) / 2, window) } else { (0, frames) };
+    let (start, len) = if frames > window {
+        ((frames - window) / 2, window)
+    } else {
+        (0, frames)
+    };
     let env = envelope(&samples[start * 2..(start + len) * 2]);
     if env.len() < (fps * 4.0) as usize {
         return None;
@@ -70,7 +74,11 @@ pub fn analyze(samples: &[f32], rate: u32) -> Option<Tempo> {
     // Parabolic interpolation around the peak for a period between whole frames.
     let (a, b, c) = (corr[best_lag - 1], corr[best_lag], corr[best_lag + 1]);
     let denom = a - 2.0 * b + c;
-    let shift = if denom.abs() > 1e-9 { (0.5 * (a - c) / denom).clamp(-0.5, 0.5) } else { 0.0 };
+    let shift = if denom.abs() > 1e-9 {
+        (0.5 * (a - c) / denom).clamp(-0.5, 0.5)
+    } else {
+        0.0
+    };
     let lag = best_lag as f32 + shift;
     let bpm = 60.0 * fps / lag.max(1.0);
     Some(Tempo {
@@ -191,10 +199,13 @@ fn envelope(samples: &[f32]) -> Vec<f32> {
     samples
         .chunks_exact(HOP * 2)
         .map(|c| {
-            let energy: f32 = c.chunks_exact(2).map(|f| {
-                let mono = 0.5 * (f[0] + f[1]);
-                mono * mono
-            }).sum();
+            let energy: f32 = c
+                .chunks_exact(2)
+                .map(|f| {
+                    let mono = 0.5 * (f[0] + f[1]);
+                    mono * mono
+                })
+                .sum();
             (energy / HOP as f32).sqrt()
         })
         .collect()
@@ -245,7 +256,10 @@ mod tests {
             let found = analyze(&clicks(expected, 20.0, rate), rate)
                 .expect("a steady click has a tempo")
                 .bpm;
-            assert!((found - expected).abs() < 2.0, "expected {expected}, got {found}");
+            assert!(
+                (found - expected).abs() < 2.0,
+                "expected {expected}, got {found}"
+            );
         }
     }
 
@@ -255,7 +269,11 @@ mod tests {
         for (bpm, beats) in [(100.0, 3u32), (120.0, 4), (100.0, 5), (120.0, 6)] {
             let found = analyze(&accented(bpm, beats, 30.0, rate), rate)
                 .unwrap_or_else(|| panic!("a click track at {bpm} with an accent every {beats}"));
-            assert!((found.bpm - bpm).abs() < 2.0, "expected {bpm}, got {}", found.bpm);
+            assert!(
+                (found.bpm - bpm).abs() < 2.0,
+                "expected {bpm}, got {}",
+                found.bpm
+            );
             assert_eq!(found.beats, Some(beats), "at {bpm} BPM");
         }
     }
@@ -265,7 +283,10 @@ mod tests {
         let rate = 22_050;
         let found = analyze(&clicks(120.0, 20.0, rate), rate).expect("a steady click has a tempo");
         assert!((found.bpm - 120.0).abs() < 2.0);
-        assert_eq!(found.beats, None, "every beat sounds the same: no bar to infer");
+        assert_eq!(
+            found.beats, None,
+            "every beat sounds the same: no bar to infer"
+        );
     }
 
     #[test]

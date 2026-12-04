@@ -1,7 +1,7 @@
 //! A click track on its own output stream, aligned to the song's beat grid.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, StreamConfig};
@@ -55,10 +55,10 @@ impl Metronome {
             beats: AtomicU32::new(beats.max(1)),
         });
         let host = cpal::default_host();
-        let device = host.default_output_device().ok_or("no hay dispositivo de salida")?;
-        let supported = device
-            .default_output_config()
-            .map_err(|e| e.to_string())?;
+        let device = host
+            .default_output_device()
+            .ok_or("no hay dispositivo de salida")?;
+        let supported = device.default_output_config().map_err(|e| e.to_string())?;
         if supported.channels() != 2 || supported.sample_format() != SampleFormat::F32 {
             return Err("la tarjeta no ofrece estéreo f32 por defecto".into());
         }
@@ -115,7 +115,10 @@ impl Metronome {
             )
             .map_err(|e| e.to_string())?;
         stream.play().map_err(|e| e.to_string())?;
-        Ok(Self { shared, _stream: stream })
+        Ok(Self {
+            shared,
+            _stream: stream,
+        })
     }
 
     pub fn play(&self, on: bool) {
@@ -127,7 +130,9 @@ impl Metronome {
     }
 
     pub fn bpm(&self, bpm: f32) {
-        self.shared.bpm.store((bpm * 100.0) as u32, Ordering::Relaxed);
+        self.shared
+            .bpm
+            .store((bpm * 100.0) as u32, Ordering::Relaxed);
     }
 
     pub fn beats(&self, beats: u32) {
@@ -136,7 +141,9 @@ impl Metronome {
 
     /// Lines the grid up with the song at `at`; the next click lands on the next beat.
     pub fn align(&self, at: f64) {
-        self.shared.start.store(at.max(0.0).to_bits(), Ordering::Relaxed);
+        self.shared
+            .start
+            .store(at.max(0.0).to_bits(), Ordering::Relaxed);
     }
 }
 

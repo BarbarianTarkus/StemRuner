@@ -22,9 +22,15 @@ pub const NEEDED_GB: f32 = 3.5;
 /// The models the picker offers, in the designs' order.
 const CURATED: [(&str, &[&str]); 6] = [
     ("htdemucs_ft.yaml", &["Vocals", "Drums", "Bass", "Other"]),
-    ("htdemucs_6s.yaml", &["Vocals", "Drums", "Bass", "Guitar", "Piano", "Other"]),
+    (
+        "htdemucs_6s.yaml",
+        &["Vocals", "Drums", "Bass", "Guitar", "Piano", "Other"],
+    ),
     ("UVR-MDX-NET-Inst_HQ_3.onnx", &["Vocals", "Instrumental"]),
-    ("model_bs_roformer_ep_317_sdr_12.9755.ckpt", &["Vocals", "Instrumental"]),
+    (
+        "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+        &["Vocals", "Instrumental"],
+    ),
     ("UVR-MDX-NET-Voc_FT.onnx", &["Vocals", "Instrumental"]),
     ("MDX23C-8KFFT-InstVoc_HQ.ckpt", &["Vocals", "Instrumental"]),
 ];
@@ -39,7 +45,11 @@ pub struct Hardware {
 
 impl Hardware {
     pub fn ram_label(&self) -> String {
-        if self.ram_gb > 0.0 { format!("{:.0} GB RAM", self.ram_gb) } else { "RAM desconocida".into() }
+        if self.ram_gb > 0.0 {
+            format!("{:.0} GB RAM", self.ram_gb)
+        } else {
+            "RAM desconocida".into()
+        }
     }
 
     pub fn gpu_label(&self) -> String {
@@ -51,8 +61,16 @@ impl Hardware {
     }
 
     pub fn accel_label(&self) -> String {
-        let gpu = if self.gpu.is_empty() { "GPU" } else { self.gpu.as_str() };
-        if self.vram_gb >= 2.0 { format!("{gpu} · DirectML") } else { "CPU".into() }
+        let gpu = if self.gpu.is_empty() {
+            "GPU"
+        } else {
+            self.gpu.as_str()
+        };
+        if self.vram_gb >= 2.0 {
+            format!("{gpu} · DirectML")
+        } else {
+            "CPU".into()
+        }
     }
 }
 
@@ -281,7 +299,11 @@ impl Stems {
             }
             Some(rt) => {
                 if self.accelerated(m) {
-                    if rt == "ROCm" { "GPU · ROCm" } else { "GPU · CUDA" }
+                    if rt == "ROCm" {
+                        "GPU · ROCm"
+                    } else {
+                        "GPU · CUDA"
+                    }
                 } else {
                     "CPU · MDX (ONNX) sin GPU"
                 }
@@ -297,7 +319,11 @@ impl Stems {
         match self.gpu() {
             Some("DirectML") => self.hw.accel_label(),
             Some(rt) => {
-                let name = if self.device.is_empty() { &self.hw.gpu } else { &self.device };
+                let name = if self.device.is_empty() {
+                    &self.hw.gpu
+                } else {
+                    &self.device
+                };
                 if name.is_empty() {
                     rt.to_string()
                 } else {
@@ -311,11 +337,17 @@ impl Stems {
     /// Use a venv the user already installed (with a ROCm or CUDA torch, say).
     pub fn adopt(&mut self, dir: PathBuf) -> bool {
         let Some(exe) = exe_in(&dir) else {
-            self.error = Some(format!("No encuentro audio-separator.exe en {}", dir.display()));
+            self.error = Some(format!(
+                "No encuentro audio-separator.exe en {}",
+                dir.display()
+            ));
             return false;
         };
         self.external = Some(exe);
-        self.env = Some(EnvInfo { variant: "existing".into(), created: 0 });
+        self.env = Some(EnvInfo {
+            variant: "existing".into(),
+            created: 0,
+        });
         self.device.clear();
         self.error = None;
         self.show_install = false;
@@ -341,7 +373,10 @@ impl Stems {
         if self.probing || self.rx.is_some() {
             return;
         }
-        let Some(py) = self.exe().and_then(|exe| exe.parent().map(|d| d.join("python.exe"))) else {
+        let Some(py) = self
+            .exe()
+            .and_then(|exe| exe.parent().map(|d| d.join("python.exe")))
+        else {
             return;
         };
         self.probing = true;
@@ -366,7 +401,11 @@ impl Stems {
             let info = std::fs::read(env.join("env.json"))
                 .ok()
                 .and_then(|b| serde_json::from_slice::<EnvInfo>(&b).ok());
-            let has_exe = env.join("venv").join("Scripts").join("audio-separator.exe").exists();
+            let has_exe = env
+                .join("venv")
+                .join("Scripts")
+                .join("audio-separator.exe")
+                .exists();
             self.env = info.filter(|_| has_exe);
         }
         let catalog = self.models_dir.join("catalog.json");
@@ -375,7 +414,11 @@ impl Stems {
             .map(|raw| curate(parse_catalog(&raw)))
             .filter(|m| !m.is_empty())
             .unwrap_or_else(fallback);
-        if !self.models.iter().any(|m| Some(&m.filename) == self.selected.as_ref()) {
+        if !self
+            .models
+            .iter()
+            .any(|m| Some(&m.filename) == self.selected.as_ref())
+        {
             self.selected = self.models.first().map(|m| m.filename.clone());
         }
     }
@@ -451,7 +494,10 @@ impl Stems {
         }
         let runs = rates.len();
         rates.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        Some(Estimate { secs: audio_secs * rates[runs / 2], runs })
+        Some(Estimate {
+            secs: audio_secs * rates[runs / 2],
+            runs,
+        })
     }
 
     /// Seconds since the running separation started, for the "elapsed / total" line.
@@ -460,7 +506,9 @@ impl Stems {
     }
 
     fn record_run(&mut self) {
-        let Some(started) = self.sep_started.take() else { return };
+        let Some(started) = self.sep_started.take() else {
+            return;
+        };
         let wall = started.elapsed().as_secs_f64();
         if wall <= 0.0 || self.sep_audio <= 0.0 {
             return;
@@ -484,7 +532,10 @@ impl Stems {
 
     pub fn visible_models(&self) -> Vec<&Model> {
         let n = self.filter.count();
-        self.models.iter().filter(|m| n.is_none_or(|n| m.stems.len() == n)).collect()
+        self.models
+            .iter()
+            .filter(|m| n.is_none_or(|n| m.stems.len() == n))
+            .collect()
     }
 
     pub fn cached_count(&self) -> (usize, usize) {
@@ -504,7 +555,9 @@ impl Stems {
         if model.filename.ends_with(".yaml") {
             if let Ok(text) = std::fs::read_to_string(&path) {
                 if let Some(th) = text
-                    .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.'))
+                    .split(|c: char| {
+                        !(c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+                    })
                     .find(|s| s.ends_with(".th"))
                 {
                     return self.models_dir.join(th).exists();
@@ -520,7 +573,10 @@ impl Stems {
         self.outputs
             .iter()
             .find(|p| {
-                let file = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+                let file = p
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_lowercase())
+                    .unwrap_or_default();
                 // stems/<song>/<model>/<song> (drums).flac
                 let owner = p
                     .ancestors()
@@ -559,7 +615,9 @@ impl Stems {
         };
         let mut found: Vec<(u64, String, PathBuf)> = Vec::new();
         for model in models.flatten() {
-            let Ok(files) = std::fs::read_dir(model.path()) else { continue };
+            let Ok(files) = std::fs::read_dir(model.path()) else {
+                continue;
+            };
             for file in files.flatten() {
                 let path = file.path();
                 let ext = path
@@ -623,7 +681,9 @@ impl Stems {
         if self.separating {
             return;
         }
-        let Some(model) = self.model().cloned() else { return };
+        let Some(model) = self.model().cloned() else {
+            return;
+        };
         let Some(exe) = self.exe() else {
             self.show_separate = false;
             self.show_install = true;
@@ -634,7 +694,13 @@ impl Stems {
             .base
             .join("stems")
             .join(input.file_stem().unwrap_or_default())
-            .join(model.filename.trim_end_matches(".yaml").trim_end_matches(".onnx").trim_end_matches(".ckpt"));
+            .join(
+                model
+                    .filename
+                    .trim_end_matches(".yaml")
+                    .trim_end_matches(".onnx")
+                    .trim_end_matches(".ckpt"),
+            );
         self.sep_pct = 0.0;
         self.sep_note = "Preparando el modelo…".into();
         self.sep_est = self.estimate(audio_secs).map(|e| e.secs);
@@ -643,7 +709,11 @@ impl Stems {
         self.sep_device = self.device_key().to_string();
         self.sep_started = Some(Instant::now());
         self.outputs.clear();
-        self.sep_stems = model.stems.iter().map(|s| (s.clone(), StemState::Queued)).collect();
+        self.sep_stems = model
+            .stems
+            .iter()
+            .map(|s| (s.clone(), StemState::Queued))
+            .collect();
         self.separating = true;
         self.error = None;
         let (tx, rx) = mpsc::channel();
@@ -707,7 +777,9 @@ impl Stems {
                 Msg::SepDone(outputs) => {
                     self.sep_pct = 100.0;
                     self.sep_note = format!("{} pistas escritas.", outputs.len());
-                    self.sep_stems.iter_mut().for_each(|(_, st)| *st = StemState::Done);
+                    self.sep_stems
+                        .iter_mut()
+                        .for_each(|(_, st)| *st = StemState::Done);
                     self.outputs = outputs;
                     self.separating = false;
                     self.record_run();
@@ -759,7 +831,10 @@ fn lane_name(path: &Path) -> String {
             return label.to_string();
         }
     }
-    let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
     let mut chars = stem.chars();
     match chars.next() {
         Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
@@ -807,7 +882,9 @@ fn hardware(base: &Path) -> Hardware {
     );
     let mut cmd = Command::new("powershell.exe");
     cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
-    let Ok(out) = hidden(&mut cmd).output() else { return hw };
+    let Ok(out) = hidden(&mut cmd).output() else {
+        return hw;
+    };
     parse_hardware(&String::from_utf8_lossy(&out.stdout))
 }
 
@@ -815,7 +892,10 @@ fn hardware(base: &Path) -> Hardware {
 fn parse_hardware(text: &str) -> Hardware {
     let mut hw = Hardware::default();
     let mut parts = text.trim().split('|');
-    let num = |v: Option<&str>| v.and_then(|v| v.trim().replace(',', ".").parse::<f32>().ok()).unwrap_or(0.0);
+    let num = |v: Option<&str>| {
+        v.and_then(|v| v.trim().replace(',', ".").parse::<f32>().ok())
+            .unwrap_or(0.0)
+    };
     hw.ram_gb = num(parts.next());
     hw.vram_gb = num(parts.next());
     hw.gpu = parts.next().unwrap_or_default().trim().to_string();
@@ -843,7 +923,11 @@ fn install_worker(
     if !python.exists() {
         let tar = env.join("python.tar.gz");
         if !tar.exists() {
-            let _ = tx.send(Msg::Progress(0, 0.0, format!("Descargando Python {PYTHON_VERSION} portable…")));
+            let _ = tx.send(Msg::Progress(
+                0,
+                0.0,
+                format!("Descargando Python {PYTHON_VERSION} portable…"),
+            ));
             let mut cmd = Command::new("curl.exe");
             cmd.args(["-L", "-#", "--fail", "--retry", "2", "-o"]);
             cmd.arg(&tar).arg(PYTHON_URL);
@@ -851,7 +935,11 @@ fn install_worker(
             let r = stream(cmd, &cancel, |line| {
                 if let Some(p) = percent(line) {
                     last = 0.35 * p / 100.0;
-                    let _ = tx.send(Msg::Progress(0, last, format!("Descargando Python {PYTHON_VERSION} portable… {p:.0}%")));
+                    let _ = tx.send(Msg::Progress(
+                        0,
+                        last,
+                        format!("Descargando Python {PYTHON_VERSION} portable… {p:.0}%"),
+                    ));
                 }
             });
             if let Err(e) = r {
@@ -868,7 +956,11 @@ fn install_worker(
     }
 
     // 2. venv
-    let _ = tx.send(Msg::Progress(2, 40.0, "Creando el entorno aislado (venv)…".into()));
+    let _ = tx.send(Msg::Progress(
+        2,
+        40.0,
+        "Creando el entorno aislado (venv)…".into(),
+    ));
     let mut cmd = Command::new(&python);
     cmd.args(["-m", "venv"]).arg(env.join("venv"));
     if let Err(e) = stream(cmd, &cancel, |_| {}) {
@@ -877,11 +969,26 @@ fn install_worker(
     let pip = env.join("venv").join("Scripts").join("python.exe");
 
     // 3. audio-separator + PyTorch
-    let extra = if variant == "dml" { "audio-separator[dml]" } else { "audio-separator[cpu]" };
-    let _ = tx.send(Msg::Progress(3, 45.0, format!("Instalando {extra} y PyTorch…")));
+    let extra = if variant == "dml" {
+        "audio-separator[dml]"
+    } else {
+        "audio-separator[cpu]"
+    };
+    let _ = tx.send(Msg::Progress(
+        3,
+        45.0,
+        format!("Instalando {extra} y PyTorch…"),
+    ));
     let mut cmd = Command::new(&pip);
-    cmd.args(["-m", "pip", "install", "--disable-pip-version-check", "--progress-bar", "off"])
-        .arg(extra);
+    cmd.args([
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--progress-bar",
+        "off",
+    ])
+    .arg(extra);
     let mut lines = 0.0f32;
     let r = stream(cmd, &cancel, |line| {
         if line.is_empty() {
@@ -897,7 +1004,11 @@ fn install_worker(
     }
 
     // 4. JSON catalog
-    let _ = tx.send(Msg::Progress(4, 90.0, "Cargando el catálogo de modelos…".into()));
+    let _ = tx.send(Msg::Progress(
+        4,
+        90.0,
+        "Cargando el catálogo de modelos…".into(),
+    ));
     let exe = env.join("venv").join("Scripts").join("audio-separator.exe");
     let mut cmd = Command::new(&exe);
     cmd.args(["-l", "--list_format", "json"]);
@@ -939,7 +1050,11 @@ fn separate_worker(
     cancel: Arc<AtomicBool>,
 ) {
     let _ = tx.send(Msg::SepStems(
-        model.stems.iter().map(|s| (s.clone(), StemState::Queued)).collect(),
+        model
+            .stems
+            .iter()
+            .map(|s| (s.clone(), StemState::Queued))
+            .collect(),
     ));
     let _ = std::fs::create_dir_all(&out);
     let _ = tx.send(Msg::Sep(0.0, "Preparando el audio.".into()));
@@ -999,13 +1114,18 @@ fn separate_worker(
     let mut outputs: Vec<PathBuf> = std::fs::read_dir(&out)
         .map(|dir| {
             dir.filter_map(|e| e.ok().map(|e| e.path()))
-                .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("flac")))
+                .filter(|p| {
+                    p.extension()
+                        .is_some_and(|x| x.eq_ignore_ascii_case("flac"))
+                })
                 .collect()
         })
         .unwrap_or_default();
     outputs.sort();
     if outputs.is_empty() {
-        let _ = tx.send(Msg::Fail("La separación terminó sin escribir pistas.".into()));
+        let _ = tx.send(Msg::Fail(
+            "La separación terminó sin escribir pistas.".into(),
+        ));
         return;
     }
     let _ = tx.send(Msg::SepDone(outputs));
@@ -1051,7 +1171,11 @@ fn wav16(rate: u32, samples: &[f32]) -> Vec<u8> {
 }
 
 /// Run `cmd`, feeding each stderr/stdout line to `on_line`; kills it when cancelled.
-fn stream(mut cmd: Command, cancel: &AtomicBool, mut on_line: impl FnMut(&str)) -> Result<(), String> {
+fn stream(
+    mut cmd: Command,
+    cancel: &AtomicBool,
+    mut on_line: impl FnMut(&str),
+) -> Result<(), String> {
     let mut child = hidden(&mut cmd)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -1088,7 +1212,11 @@ fn stream(mut cmd: Command, cancel: &AtomicBool, mut on_line: impl FnMut(&str)) 
     if status.success() {
         Ok(())
     } else {
-        Err(if last.is_empty() { format!("código {status}") } else { last })
+        Err(if last.is_empty() {
+            format!("código {status}")
+        } else {
+            last
+        })
     }
 }
 
@@ -1120,7 +1248,9 @@ fn exe_in(dir: &Path) -> Option<PathBuf> {
     [
         dir.join("Scripts").join("audio-separator.exe"),
         dir.join("audio-separator.exe"),
-        dir.join(".venv").join("Scripts").join("audio-separator.exe"),
+        dir.join(".venv")
+            .join("Scripts")
+            .join("audio-separator.exe"),
         dir.join("venv").join("Scripts").join("audio-separator.exe"),
     ]
     .into_iter()
@@ -1130,11 +1260,19 @@ fn exe_in(dir: &Path) -> Option<PathBuf> {
 /// `{"cuda":true,"hip":true,"name":"…"}` → ("rocm", name).
 fn parse_probe(text: &str) -> (String, String) {
     for line in text.lines().rev() {
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(line.trim()) else { continue };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line.trim()) else {
+            continue;
+        };
         let hip = v["hip"].as_bool().unwrap_or(false);
         let cuda = v["cuda"].as_bool().unwrap_or(false);
         let name = v["name"].as_str().unwrap_or_default().to_string();
-        let variant = if hip { "rocm" } else if cuda { "cuda" } else { "cpu" };
+        let variant = if hip {
+            "rocm"
+        } else if cuda {
+            "cuda"
+        } else {
+            "cpu"
+        };
         return (variant.to_string(), name);
     }
     ("cpu".to_string(), String::new())
@@ -1164,16 +1302,21 @@ pub fn parse_catalog(raw: &str) -> Vec<Model> {
         target_stem: Option<String>,
     }
     let start = raw.find('{').unwrap_or(0);
-    let Ok(groups) = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&raw[start..]) else {
+    let Ok(groups) =
+        serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&raw[start..])
+    else {
         return Vec::new();
     };
     let mut out = Vec::new();
     for (arch, group) in groups {
-        let Ok(infos) = serde_json::from_value::<std::collections::BTreeMap<String, Info>>(group) else {
+        let Ok(infos) = serde_json::from_value::<std::collections::BTreeMap<String, Info>>(group)
+        else {
             continue;
         };
         for (friendly, info) in infos {
-            let Some(filename) = info.filename.filter(|f| !f.is_empty()) else { continue };
+            let Some(filename) = info.filename.filter(|f| !f.is_empty()) else {
+                continue;
+            };
             let mut stems = info.stems;
             stems.retain(|s| !s.trim().is_empty());
             // Two-stem models report only the target stem; the other side is instrumental.
@@ -1188,7 +1331,12 @@ pub fn parse_catalog(raw: &str) -> Vec<Model> {
                 stems = infer_stems(&filename).iter().map(|s| (*s).into()).collect();
             }
             let name = friendly.split(": ").last().unwrap_or(&friendly).to_string();
-            out.push(Model { filename, name, arch: arch.clone(), stems });
+            out.push(Model {
+                filename,
+                name,
+                arch: arch.clone(),
+                stems,
+            });
         }
     }
     out
@@ -1211,9 +1359,17 @@ fn curate(all: Vec<Model>) -> Vec<Model> {
     }
     let mut out = Vec::new();
     for (filename, stems) in CURATED {
-        let prefix = filename.trim_end_matches(".onnx").trim_end_matches(".ckpt").trim_end_matches(".yaml");
+        let prefix = filename
+            .trim_end_matches(".onnx")
+            .trim_end_matches(".ckpt")
+            .trim_end_matches(".yaml");
         let found = all.iter().find(|m| {
-            m.filename == filename || m.filename.trim_end_matches(".onnx").trim_end_matches(".ckpt").trim_end_matches(".yaml") == prefix
+            m.filename == filename
+                || m.filename
+                    .trim_end_matches(".onnx")
+                    .trim_end_matches(".ckpt")
+                    .trim_end_matches(".yaml")
+                    == prefix
         });
         match found {
             Some(m) => out.push(m.clone()),
@@ -1349,11 +1505,20 @@ mod tests {
         assert_eq!(&bytes[0..4], b"RIFF");
         assert_eq!(&bytes[8..16], b"WAVEfmt ");
         assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()), 36 + 8);
-        assert_eq!(u32::from_le_bytes(bytes[24..28].try_into().unwrap()), 44_100);
+        assert_eq!(
+            u32::from_le_bytes(bytes[24..28].try_into().unwrap()),
+            44_100
+        );
         assert_eq!(u16::from_le_bytes(bytes[34..36].try_into().unwrap()), 16);
         assert_eq!(i16::from_le_bytes(bytes[44..46].try_into().unwrap()), 0);
-        assert_eq!(i16::from_le_bytes(bytes[46..48].try_into().unwrap()), i16::MAX);
-        assert_eq!(i16::from_le_bytes(bytes[48..50].try_into().unwrap()), -i16::MAX);
+        assert_eq!(
+            i16::from_le_bytes(bytes[46..48].try_into().unwrap()),
+            i16::MAX
+        );
+        assert_eq!(
+            i16::from_le_bytes(bytes[48..50].try_into().unwrap()),
+            -i16::MAX
+        );
         assert_eq!(bytes.len(), 44 + 8);
     }
 
@@ -1395,7 +1560,10 @@ mod tests {
         assert!(s.cached(&model));
         assert_eq!(s.selected.as_deref(), Some("htdemucs_ft.yaml"));
         s.set_base(dir.join("base"));
-        assert_eq!(s.models_dir, dir, "a chosen model folder outlives a base change");
+        assert_eq!(
+            s.models_dir, dir,
+            "a chosen model folder outlives a base change"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1418,9 +1586,18 @@ mod tests {
         let mut s = Stems::default();
         s.env = None;
         assert_eq!(s.runtime(&model("UVR-MDX-NET-Inst_HQ_3.onnx")), "CPU");
-        s.env = Some(EnvInfo { variant: "dml".into(), created: 0 });
-        assert_eq!(s.runtime(&model("UVR-MDX-NET-Inst_HQ_3.onnx")), "GPU · DirectML");
-        assert_eq!(s.runtime(&model("htdemucs_ft.yaml")), "CPU · Demucs no acelera");
+        s.env = Some(EnvInfo {
+            variant: "dml".into(),
+            created: 0,
+        });
+        assert_eq!(
+            s.runtime(&model("UVR-MDX-NET-Inst_HQ_3.onnx")),
+            "GPU · DirectML"
+        );
+        assert_eq!(
+            s.runtime(&model("htdemucs_ft.yaml")),
+            "CPU · Demucs no acelera"
+        );
         assert_eq!(
             s.runtime(&model("model_bs_roformer_ep_317_sdr_12.9755.ckpt")),
             "CPU · RoFormer no acelera"
@@ -1432,7 +1609,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("stemruner-adopt-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join(".venv").join("Scripts")).unwrap();
-        std::fs::File::create(dir.join(".venv").join("Scripts").join("audio-separator.exe")).unwrap();
+        std::fs::File::create(
+            dir.join(".venv")
+                .join("Scripts")
+                .join("audio-separator.exe"),
+        )
+        .unwrap();
         let model = |f: &str| Model {
             filename: f.into(),
             name: String::new(),
@@ -1449,8 +1631,14 @@ mod tests {
         assert_eq!(s.gpu(), None);
         s.env.as_mut().unwrap().variant = "rocm".into();
         assert_eq!(s.runtime(&model("htdemucs_ft.yaml")), "GPU · ROCm");
-        assert_eq!(s.runtime(&model("model_bs_roformer_ep_317_sdr_12.9755.ckpt")), "GPU · ROCm");
-        assert_eq!(s.runtime(&model("UVR-MDX-NET-Inst_HQ_3.onnx")), "CPU · MDX (ONNX) sin GPU");
+        assert_eq!(
+            s.runtime(&model("model_bs_roformer_ep_317_sdr_12.9755.ckpt")),
+            "GPU · ROCm"
+        );
+        assert_eq!(
+            s.runtime(&model("UVR-MDX-NET-Inst_HQ_3.onnx")),
+            "CPU · MDX (ONNX) sin GPU"
+        );
         assert_eq!(s.device_label(), "ROCm");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1473,14 +1661,21 @@ mod tests {
             .into_iter()
             .map(|(name, _)| name)
             .collect();
-        assert_eq!(names, vec!["Vocals", "Drums", "Bass", "Other", "Guitar", "Piano"]);
+        assert_eq!(
+            names,
+            vec!["Vocals", "Drums", "Bass", "Other", "Guitar", "Piano"]
+        );
         // a four-stem separation is just as valid: no lane is required
         let four = dir.join("stems").join("demo").join("htdemucs_ft");
         std::fs::create_dir_all(&four).unwrap();
         for stem in ["Vocals", "Drums", "Bass", "Other"] {
             std::fs::write(four.join(format!("demo ({stem}).wav")), b"x").unwrap();
         }
-        assert_eq!(s.stem_files(Path::new("demo.mp3")).len(), 6, "the six-stem model still wins names");
+        assert_eq!(
+            s.stem_files(Path::new("demo.mp3")).len(),
+            6,
+            "the six-stem model still wins names"
+        );
         assert!(s.stem_files(Path::new("missing.mp3")).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1488,25 +1683,41 @@ mod tests {
     #[test]
     fn probe_json_classifies_rocm_cuda_and_cpu() {
         let json = r#"{"cuda":true,"hip":true,"name":"AMD Radeon RX 9070 XT"}"#;
-        assert_eq!(parse_probe("warning: something\n"), ("cpu".into(), String::new()));
+        assert_eq!(
+            parse_probe("warning: something\n"),
+            ("cpu".into(), String::new())
+        );
         assert_eq!(
             parse_probe(&format!("noise\n{json}\n")),
             ("rocm".into(), "AMD Radeon RX 9070 XT".into())
         );
-        assert_eq!(parse_probe(r#"{"cuda":true,"hip":false,"name":"RTX"}"#).0, "cuda");
-        assert_eq!(parse_probe(r#"{"cuda":false,"hip":false,"name":""}"#).0, "cpu");
+        assert_eq!(
+            parse_probe(r#"{"cuda":true,"hip":false,"name":"RTX"}"#).0,
+            "cuda"
+        );
+        assert_eq!(
+            parse_probe(r#"{"cuda":false,"hip":false,"name":""}"#).0,
+            "cpu"
+        );
     }
 
     #[test]
-    fn estimates_follow_the_design() {        assert_eq!(estimate("htdemucs_ft.yaml"), (2.1, 3.4, "Óptimo"));
-        assert_eq!(estimate("model_bs_roformer_ep_317_sdr_12.9755.ckpt").2, "Ajustado");
+    fn estimates_follow_the_design() {
+        assert_eq!(estimate("htdemucs_ft.yaml"), (2.1, 3.4, "Óptimo"));
+        assert_eq!(
+            estimate("model_bs_roformer_ep_317_sdr_12.9755.ckpt").2,
+            "Ajustado"
+        );
         assert_eq!(estimate("UVR-MDX-NET-Inst_HQ_3.onnx").2, "Ligero");
     }
 
     #[test]
     fn the_estimate_uses_the_median_pace_of_the_same_model_and_device() {
         let mut s = Stems::default();
-        s.env = Some(EnvInfo { variant: "rocm".into(), created: 0 });
+        s.env = Some(EnvInfo {
+            variant: "rocm".into(),
+            created: 0,
+        });
         let model = s.model().unwrap().filename.clone();
         let rec = |model: &str, device: &str, audio: f64, wall: f64| SepRecord {
             model: model.into(),
@@ -1520,11 +1731,20 @@ mod tests {
             rec(&model, "ROCm", 200.0, 200.0),
             rec(&model, "ROCm", 200.0, 2000.0),
             rec(&model, "DirectML", 200.0, 2000.0),
-            rec("model_bs_roformer_ep_317_sdr_12.9755.ckpt", "ROCm", 200.0, 4000.0),
+            rec(
+                "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+                "ROCm",
+                200.0,
+                4000.0,
+            ),
         ];
         let e = s.estimate(300.0).expect("there are runs to learn from");
         assert_eq!(e.runs, 3, "only this model on this device counts");
-        assert!((e.secs - 300.0).abs() < 1.0, "median pace is 1x: {}", e.secs);
+        assert!(
+            (e.secs - 300.0).abs() < 1.0,
+            "median pace is 1x: {}",
+            e.secs
+        );
     }
 
     #[test]
@@ -1550,7 +1770,8 @@ mod tests {
     }
 
     #[test]
-    fn hardware_parses_comma_decimals_and_the_gpu_name() {        let hw = parse_hardware("31,9|4|AMD Radeon RX 9070 XT|371,7\r\n");
+    fn hardware_parses_comma_decimals_and_the_gpu_name() {
+        let hw = parse_hardware("31,9|4|AMD Radeon RX 9070 XT|371,7\r\n");
         assert_eq!(hw.ram_gb, 31.9);
         assert_eq!(hw.vram_gb, 4.0);
         assert_eq!(hw.gpu, "AMD Radeon RX 9070 XT");
@@ -1558,4 +1779,3 @@ mod tests {
         assert_eq!(hw.ram_label(), "32 GB RAM");
     }
 }
-
