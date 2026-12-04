@@ -130,10 +130,6 @@ impl Library {
         self.save();
         self.songs.len() - 1
     }
-
-    pub fn has(&self, path: &Path) -> bool {
-        self.songs.iter().any(|s| s.path == path)
-    }
 }
 
 /// Seconds since the unix epoch.

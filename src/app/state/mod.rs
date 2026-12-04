@@ -1,0 +1,243 @@
+use crate::*;
+use std::sync::mpsc::Receiver;
+
+use rune::TextEdit;
+
+use library::Library;
+
+/// A lane of the current mix (a stem, or one channel of the file), with its own
+/// mute, solo and volume.
+pub(crate) struct Lane {
+    pub name: String,
+    pub clip: audio::Clip,
+    pub volume: f32,
+    pub muted: bool,
+    pub solo: bool,
+    /// Play only this channel of `clip`, duplicated to both sides (the L and R lanes).
+    pub pick: Option<usize>,
+    /// Stereo placement: multiplies the left and right outputs.
+    pub pan: [f32; 2],
+}
+
+pub(crate) struct State {
+    pub lib: Library,
+    pub clip: Option<audio::Clip>,
+    pub index: Option<usize>,
+    pub engine: Option<audio::Engine>,
+    pub engine_song: Option<usize>,
+    /// Whether the open engine is the multitrack mix, to rebuild it when the mode changes.
+    pub engine_multi: bool,
+    pub speed: f32,
+    /// Selection start/end in seconds.
+    pub a: Option<f64>,
+    pub b: Option<f64>,
+    pub looping: bool,
+    pub playhead: f64,
+    pub playing: bool,
+    /// Start of the waveform drag in seconds, while a selection is being made.
+    pub drag_from: Option<f64>,
+    /// While dragging an edge of the selection: `true` for B, `false` for A.
+    pub drag_edge: Option<bool>,
+    /// The saved fragment being edited in place, if any.
+    pub editing: Option<usize>,
+    pub edit: TextEdit,
+    /// The tags typed for the fragment being saved, separated by commas.
+    pub tag_edit: TextEdit,
+    /// Saved fragments picked for the joined loop, in the order they were picked.
+    pub join_sel: Vec<usize>,
+    /// The tag the strip filters by; `None` shows them all.
+    pub frag_filter: Option<String>,
+    /// Fragment search inside the Fragments tab.
+    pub frag_query: TextEdit,
+    pub status: String,
+    /// A file drag from another app is over the window.
+    pub drop_hot: bool,
+    /// The middle button is dragging the waveform sideways.
+    pub panning: bool,
+    /// The sidebar's search box and filter chips.
+    pub query: TextEdit,
+    pub filter: Filter,
+    /// Waveform zoom (1 = the whole song) and where the visible window starts.
+    pub zoom: f64,
+    pub view0: f64,
+    /// Width of the waveform in points, as last laid out; labels and the pointer map into it.
+    pub wave_w: f32,
+    /// Seconds from the view start to the point grabbed on the navigator.
+    pub nav_off: Option<f64>,
+    pub settings: settings::Settings,
+    /// The action waiting for its new key, while the settings panel listens.
+    pub capturing: Option<String>,
+    pub show_settings: bool,
+    pub metro: Option<metronome::Metronome>,
+    pub metro_on: bool,
+    /// Beats per minute of the click, and beats in a bar.
+    pub bpm: f32,
+    pub beat: u32,
+    /// Seconds of silence before the A-B loop starts again.
+    pub gap: f32,
+    /// The separation environment and a running separation, if any.
+    pub stems: stems::Stems,
+    /// Tempo and meter found in the selected song, and whether the user set
+    /// either by hand.
+    pub detected_bpm: Option<f32>,
+    pub user_bpm: bool,
+    pub detected_beats: Option<u32>,
+    pub user_beats: bool,
+    /// The background tempo detector's answer, drained in `poll`.
+    pub tempo_rx: Option<Receiver<tempo::Tempo>>,
+    /// Multitrack playback: the mode, the decoded lanes, and its lazy loader.
+    pub multi: bool,
+    pub lanes: Vec<Lane>,
+    /// The Normal mode lanes: one per channel of the open file.
+    pub chans: Vec<Lane>,
+    /// Whether the open engine mixes the channel lanes instead of one stereo voice.
+    pub engine_chan_mix: bool,
+    /// The Normal view mixes the file's real channels instead of its stereo downmix.
+    pub layout_51: bool,
+    /// The right sidebar, its tab, and the rows marked for bulk actions.
+    pub sidebar_open: bool,
+    pub side_tab: SideTab,
+    pub song_sel: Vec<usize>,
+    pub frag_sel: Vec<usize>,
+    /// The fragment whose ⋮ menu is open.
+    pub frag_menu: Option<usize>,
+    /// Stems found on disk for the selected song, drawn in the mode switch.
+    pub stem_count: usize,
+    pub stems_loading: bool,
+    pub stems_rx: Option<Receiver<(String, audio::Clip)>>,
+    /// The song whose right-click menu is open, as a library index.
+    pub song_menu: Option<usize>,
+}
+
+/// Which songs the sidebar lists, and in what order.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(crate) enum Filter {
+    #[default]
+    All,
+    Fragments,
+    HasStems,
+    NoStems,
+}
+
+/// The two lists the right sidebar shows.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(crate) enum SideTab {
+    #[default]
+    Songs,
+    Fragments,
+}
+
+impl Filter {
+    pub const ALL: [Self; 4] = [Self::All, Self::Fragments, Self::HasStems, Self::NoStems];
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::All => "filter-all",
+            Self::Fragments => "filter-fragments",
+            Self::HasStems => "filter-stems",
+            Self::NoStems => "filter-no-stems",
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::All => "Todas",
+            Self::Fragments => "Con frag.",
+            Self::HasStems => "Con stems",
+            Self::NoStems => "Sin stems",
+        }
+    }
+}
+
+impl Default for State {
+    fn default() -> Self {
+        let settings = settings::Settings::load();
+        let mut stems = stems::Stems::default();
+        if let Some(dir) = &settings.stem_dir {
+            stems.set_base(dir.clone());
+        }
+        let mut s = Self {
+            lib: Library::load(),
+            clip: None,
+            index: None,
+            engine: None,
+            engine_song: None,
+            engine_multi: false,
+            speed: 1.0,
+            drop_hot: false,
+            panning: false,
+            query: TextEdit::new(""),
+            filter: Filter::default(),
+            a: None,
+            b: None,
+            looping: false,
+            playhead: 0.0,
+            playing: false,
+            drag_from: None,
+            drag_edge: None,
+            editing: None,
+            edit: TextEdit::new(""),
+            tag_edit: TextEdit::new(""),
+            join_sel: Vec::new(),
+            frag_filter: None,
+            frag_query: TextEdit::new(""),
+            status: String::new(),
+            zoom: 1.0,
+            view0: 0.0,
+            wave_w: 0.0,
+            nav_off: None,
+            settings,
+            capturing: None,
+            show_settings: false,
+            metro: None,
+            metro_on: false,
+            bpm: 120.0,
+            beat: 4,
+            gap: 0.0,
+            stems,
+            detected_bpm: None,
+            user_bpm: false,
+            detected_beats: None,
+            user_beats: false,
+            tempo_rx: None,
+            multi: false,
+            lanes: Vec::new(),
+            chans: Vec::new(),
+            engine_chan_mix: false,
+            layout_51: false,
+            sidebar_open: true,
+            side_tab: SideTab::Songs,
+            song_sel: Vec::new(),
+            frag_sel: Vec::new(),
+            frag_menu: None,
+            stem_count: 0,
+            stems_loading: false,
+            stems_rx: None,
+            song_menu: None,
+        };
+        s.gap = s.settings.gap;
+        s
+    }
+}
+
+impl Lane {
+    /// A lane that plays the whole clip, centred.
+    pub(crate) fn full(name: String, clip: audio::Clip) -> Self {
+        Self {
+            name,
+            clip,
+            volume: 1.0,
+            muted: false,
+            solo: false,
+            pick: None,
+            pan: [1.0, 1.0],
+        }
+    }
+}
+
+mod fragments;
+mod metro;
+mod mix;
+mod songs;
+mod transport;
+mod zoom;
