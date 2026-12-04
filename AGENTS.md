@@ -13,11 +13,24 @@ explicitly requested. The crate is `#![forbid(unsafe_code)]`.
   ships with a test.
 - A feature is done only when `cargo test` is green and `cargo build` is clean.
 
+## File size
+- 150–300 lines: ideal for components, hooks, scoped services or utilities.
+  Do not split further if the code loses cohesion.
+- 300–500 lines: the usual sweet spot, a module with one clear responsibility.
+- 500–1000: acceptable only if it holds a single cohesive responsibility;
+  look for natural split points (types, logic, views, utilities).
+- Over 1000: split it by responsibility unless it is generated code,
+  migrations, fixtures or a lockfile. Agents read large files in chunks,
+  spend more tokens and lose track of helpers far from the edit.
+- Prioritise large files with high churn, not every long file.
+- Test: if you cannot describe what the file does in one sentence without
+  joining unrelated tasks with "and", split it.
+
 ## Commits
 - Atomic commits: one logical change per commit, describable in one sentence
   without "and".
 - Only commit a working state: tests pass, the app builds and runs.
-- Messages in Spanish, no accents, short and imperative.
+- Messages in English, short and imperative.
 - BEFORE any commit/reset/rebase: run `git status` and `git log` — multiple
   agent sessions work on this repo in parallel. Never reset a HEAD you did
   not create.
