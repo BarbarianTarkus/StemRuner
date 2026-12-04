@@ -3,6 +3,13 @@
 Music practice app in Rust + Rune (pinned fork). No new dependencies unless
 explicitly requested. The crate is `#![forbid(unsafe_code)]`.
 
+## Language
+- Default to English for everything but the product's own UI text.
+- Write code, identifiers, comments, doc comments, test names, README/docs and
+  commit messages in English.
+- User-facing UI strings follow the product's language; translate them only
+  when asked.
+
 ## Writing code
 - When entering unfamiliar ground (new API, new domain), look up current best
   practices on the web before writing; otherwise follow the style of the
