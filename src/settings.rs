@@ -69,22 +69,14 @@ impl Settings {
         let Some(path) = store() else {
             return Self::default();
         };
-        let mut s: Self = std::fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let mut s: Self = crate::library::load_json(&path);
         s.path = Some(path);
         s
     }
 
     pub fn save(&self) {
         let Some(path) = &self.path else { return };
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Ok(json) = serde_json::to_vec_pretty(self) {
-            let _ = std::fs::write(path, json);
-        }
+        crate::library::save_json(path, self);
     }
 
     /// The key `action` answers to, or its default.

@@ -704,12 +704,18 @@ fn fragment_row(s: &State, p: &Pal, dark: bool, i: usize, f: &library::Fragment)
         )
 }
 
+/// Where "cut here" lands: the cursor, a tenth inside the fragment even when it is tiny.
+fn cut_point(playhead: f64, a: f64, b: f64) -> f64 {
+    let lo = a + 0.1;
+    playhead.clamp(lo, (b - 0.1).max(lo))
+}
+
 /// ⋮ menu on a fragment row.
 fn frag_menu(s: &State, p: &Pal, i: usize) -> El {
     let Some(f) = s.song().and_then(|song| song.fragments.get(i)) else {
         return el();
     };
-    let cut_at = s.playhead.clamp(f.a + 0.1, f.b - 0.1);
+    let cut_at = cut_point(s.playhead, f.a, f.b);
     let panel = col()
         .key("frag-menu")
         .role("menu")
@@ -1137,14 +1143,16 @@ fn lane_wave(
             canvas_with(wave_shape(
                 s,
                 p,
-                bands,
-                clip.samples.clone(),
-                clip.frames(),
-                clip.gain,
-                clip.sample_rate as f64,
-                clip.channels,
-                lane.pick,
-                tint.alpha(0.8),
+                WaveArgs {
+                    bands,
+                    samples: clip.samples.clone(),
+                    frames: clip.frames(),
+                    gain: clip.gain,
+                    rate: clip.sample_rate as f64,
+                    channels: clip.channels,
+                    pick: lane.pick,
+                    tint: tint.alpha(0.8),
+                },
             ))
             .w_full()
             .h_full(),
@@ -1174,13 +1182,7 @@ fn lane_wave(
                         Phase::Move => {
                             if let Some(from) = s.drag_from {
                                 let p = from + d.dx as f64 / w * span;
-                                if edge_b {
-                                    if let Some(a) = s.a {
-                                        s.b = Some(p.max(a + 0.02));
-                                    }
-                                } else if let Some(b) = s.b {
-                                    s.a = Some(p.clamp(0.0, b - 0.02));
-                                }
+                                move_selection_edge(s, edge_b, p);
                             }
                         }
                         Phase::Up => {
@@ -1664,6 +1666,17 @@ fn wave_wheel(s: &mut State, e: WheelEvent, _tx: &mut Tx) -> bool {
     true
 }
 
+/// Moves one end of the selection, keeping the 20 ms gap the overlap checks assume.
+fn move_selection_edge(s: &mut State, edge_b: bool, t: f64) {
+    if edge_b {
+        if let Some(a) = s.a {
+            s.b = Some(t.max(a + 0.02));
+        }
+    } else if let Some(b) = s.b {
+        s.a = Some(t.clamp(0.0, (b - 0.02).max(0.0)));
+    }
+}
+
 fn ab_drag(s: &mut State, d: &mut Drag, tx: &mut Tx) {
     let (start, span) = s.view_range();
     let width = d.w.max(1.0);
@@ -1706,16 +1719,7 @@ fn ab_drag(s: &mut State, d: &mut Drag, tx: &mut Tx) {
         Phase::Move => {
             let p = at(d.x);
             match s.drag_edge {
-                Some(true) => {
-                    if let Some(a) = s.a {
-                        s.b = Some(p.max(a + 0.02));
-                    }
-                }
-                Some(false) => {
-                    if let Some(b) = s.b {
-                        s.a = Some(p.min(b - 0.02));
-                    }
-                }
+                Some(edge_b) => move_selection_edge(s, edge_b, p),
                 None => {
                     let from = s.drag_from.unwrap_or(p);
                     s.a = Some(from.min(p));
@@ -1745,10 +1749,8 @@ fn ab_drag(s: &mut State, d: &mut Drag, tx: &mut Tx) {
     }
 }
 
-/// The wave itself, at any height: fragment bands, peaks, the A-B band and the playhead.
-fn wave_shape(
-    s: &State,
-    p: &Pal,
+/// What a waveform is drawn from: bands, raw samples and how to read them.
+struct WaveArgs {
     bands: Vec<(f64, f64, Color)>,
     samples: Arc<Vec<f32>>,
     frames: usize,
@@ -1757,7 +1759,20 @@ fn wave_shape(
     channels: usize,
     pick: Option<usize>,
     tint: Color,
-) -> impl Fn([f32; 2], f32) -> Shape + 'static {
+}
+
+/// The wave itself, at any height: fragment bands, peaks, the A-B band and the playhead.
+fn wave_shape(s: &State, p: &Pal, args: WaveArgs) -> impl Fn([f32; 2], f32) -> Shape + 'static {
+    let WaveArgs {
+        bands,
+        samples,
+        frames,
+        gain,
+        rate,
+        channels,
+        pick,
+        tint,
+    } = args;
     let (start, span) = s.view_range();
     let (a, b) = (s.a, s.b);
     let head = s.playhead;
@@ -3232,5 +3247,18 @@ fn menuitem(p: &Pal, key: &str, label: &str, enabled: bool) -> El {
         item.hover_fill(p.group)
     } else {
         item.disabled(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cut_point_stays_inside_tiny_fragments() {
+        assert_eq!(cut_point(5.0, 4.0, 6.0), 5.0);
+        // narrower than the 0.2 s of air used to panic f64::clamp
+        assert_eq!(cut_point(5.0, 5.0, 5.1), 5.1);
+        assert_eq!(cut_point(0.0, 5.0, 5.1), 5.1);
     }
 }

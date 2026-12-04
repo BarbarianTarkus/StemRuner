@@ -587,7 +587,7 @@ impl State {
         if d <= 0.0 || b <= a {
             return;
         }
-        let span = ((b - a) * 1.12).clamp(0.5, d);
+        let span = ((b - a) * 1.12).clamp(0.5_f64.min(d), d);
         self.zoom = (d / span).max(1.0);
         self.view0 = (a - span * 0.06).clamp(0.0, (d - span).max(0.0));
         if self.zoom <= 1.0 {
@@ -881,8 +881,7 @@ impl State {
         } else {
             vec![audio::VoiceSpec::stereo(samples, rate, 1.0)]
         };
-        self.engine = None;
-        self.engine_song = None;
+        // built first, swapped in on success: a failed open keeps the old stream alive
         match audio::Engine::open_mix(voices, rate, self.speed, self.region()) {
             Ok(e) => {
                 self.engine = Some(e);
@@ -942,6 +941,7 @@ impl State {
         if let Some(e) = &self.engine {
             e.seek(t);
         }
+        self.sync_metro();
     }
 
     pub fn set_speed(&mut self, v: f32) {
@@ -1093,8 +1093,10 @@ impl State {
 
     /// Drops every marked song from the library in one go.
     pub fn bulk_remove_songs(&mut self) {
-        let ids = self.song_sel.clone();
+        let mut ids = self.song_sel.clone();
         self.song_sel.clear();
+        ids.sort_unstable();
+        ids.dedup();
         for i in ids.into_iter().rev() {
             self.remove_song(i);
         }
@@ -1102,8 +1104,10 @@ impl State {
 
     /// Deletes the marked fragments.
     pub fn bulk_remove_fragments(&mut self) {
-        let ids = self.frag_sel.clone();
+        let mut ids = self.frag_sel.clone();
         self.frag_sel.clear();
+        ids.sort_unstable();
+        ids.dedup();
         for i in ids.into_iter().rev() {
             self.remove_fragment(i);
         }
@@ -2335,7 +2339,9 @@ mod tests {
         rt.state.set_filter(Filter::Fragments);
         assert_eq!(rt.state.visible(), vec![1, 3]);
 
-        std::fs::create_dir_all(rt.state.stems.base.join("stems").join("Neal And Jack")).unwrap();
+        let stems = rt.state.stems.base.join("stems").join("Neal And Jack");
+        std::fs::create_dir_all(&stems).unwrap();
+        std::fs::write(stems.join("Vocals.flac"), b"").unwrap();
         rt.state.set_filter(Filter::HasStems);
         assert_eq!(rt.state.visible(), vec![1]);
 
@@ -2561,5 +2567,65 @@ mod tests {
         assert!(rt.state.index.is_none());
         assert!(rt.state.clip.is_none());
         assert!(rt.state.song_menu.is_none());
+    }
+
+    #[test]
+    fn bulk_removal_deletes_every_marked_row() {
+        let mut s = State::default();
+        s.lib.songs.clear();
+        for name in ["a", "b", "c"] {
+            s.lib.songs.push(library::Song {
+                path: PathBuf::from(format!("{name}.wav")),
+                fragments: Vec::new(),
+                secs: None,
+                added: 0,
+            });
+        }
+        s.song_sel = vec![2, 0]; // marked out of order, as clicks arrive
+        s.bulk_remove_songs();
+        let left: Vec<_> = s
+            .lib
+            .songs
+            .iter()
+            .map(|x| x.path.display().to_string())
+            .collect();
+        assert_eq!(left, vec!["b.wav".to_string()]);
+    }
+
+    #[test]
+    fn bulk_fragment_removal_ignores_click_order() {
+        let mut s = State::default();
+        s.lib.songs.clear();
+        let mut song = library::Song {
+            path: PathBuf::from("a.wav"),
+            fragments: Vec::new(),
+            secs: None,
+            added: 0,
+        };
+        for n in 0..3 {
+            song.fragments.push(library::Fragment {
+                name: format!("f{n}"),
+                a: 0.0,
+                b: 1.0,
+                speed: 1.0,
+                tags: Vec::new(),
+            });
+        }
+        s.lib.songs.push(song);
+        s.index = Some(0);
+        s.frag_sel = vec![2, 0];
+        s.bulk_remove_fragments();
+        assert_eq!(s.lib.songs[0].fragments.len(), 1);
+        assert_eq!(s.lib.songs[0].fragments[0].name, "f1");
+    }
+
+    #[test]
+    fn focusing_a_fragment_shorter_than_the_minimum_zoom_does_not_panic() {
+        let mut s = State {
+            clip: Some(audio::Clip::synthetic(0.3)),
+            ..State::default()
+        };
+        s.focus_range(0.05, 0.25);
+        assert!(s.zoom.is_finite() && s.zoom > 0.0);
     }
 }

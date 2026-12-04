@@ -598,12 +598,19 @@ impl Stems {
     /// Stems already separated for `input`, one per lane, in the usual order
     /// (vocals, drums, bass, other, guitar, piano). With several model folders the
     /// most recently written file of each name wins.
-    /// True when some model already wrote stems for this song; one stat, safe to call while listing.
+    /// True when some model already wrote a stem file for this song; cheap, safe to call while listing.
     pub fn has_stems(&self, input: &Path) -> bool {
-        input
-            .file_stem()
-            .map(|s| self.base.join("stems").join(s).is_dir())
-            .unwrap_or(false)
+        let Some(song) = input.file_stem() else {
+            return false;
+        };
+        let Ok(dir) = std::fs::read_dir(self.base.join("stems").join(song)) else {
+            return false;
+        };
+        dir.filter_map(|e| e.ok()).any(|e| {
+            e.path()
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("flac"))
+        })
     }
 
     pub fn stem_files(&self, input: &Path) -> Vec<(String, PathBuf)> {
@@ -723,7 +730,16 @@ impl Stems {
         let models_dir = self.models_dir.clone();
         let input = input.to_path_buf();
         std::thread::spawn(move || {
-            separate_worker(models_dir, exe, use_dml, input, out, model, tx, cancel)
+            separate_worker(SepJob {
+                models_dir,
+                exe,
+                use_dml,
+                input,
+                out,
+                model,
+                tx,
+                cancel,
+            })
         });
     }
 
@@ -1032,14 +1048,19 @@ fn install_worker(
             .map_or(0, |d| d.as_secs()),
     };
     let _ = std::fs::create_dir_all(&dir);
-    if let Ok(json) = serde_json::to_vec_pretty(&info) {
-        let _ = std::fs::write(env.join("env.json"), json);
+    let json = match serde_json::to_vec_pretty(&info) {
+        Ok(json) => json,
+        Err(e) => return fail(&tx, format!("No se pudo guardar el entorno: {e}")),
+    };
+    if let Err(e) = std::fs::write(env.join("env.json"), json) {
+        return fail(&tx, format!("No se pudo guardar el entorno: {e}"));
     }
     let _ = tx.send(Msg::Catalog(models));
     let _ = tx.send(Msg::Installed(info));
 }
 
-fn separate_worker(
+/// One separation run, as handed to its worker thread.
+struct SepJob {
     models_dir: PathBuf,
     exe: PathBuf,
     use_dml: bool,
@@ -1048,7 +1069,19 @@ fn separate_worker(
     model: Model,
     tx: Sender<Msg>,
     cancel: Arc<AtomicBool>,
-) {
+}
+
+fn separate_worker(job: SepJob) {
+    let SepJob {
+        models_dir,
+        exe,
+        use_dml,
+        input,
+        out,
+        model,
+        tx,
+        cancel,
+    } = job;
     let _ = tx.send(Msg::SepStems(
         model
             .stems
@@ -1056,7 +1089,6 @@ fn separate_worker(
             .map(|s| (s.clone(), StemState::Queued))
             .collect(),
     ));
-    let _ = std::fs::create_dir_all(&out);
     let _ = tx.send(Msg::Sep(0.0, "Preparando el audio.".into()));
     let source = match stage_audio(&input) {
         Ok(path) => path,
@@ -1136,7 +1168,10 @@ fn separate_worker(
 /// internal error", and our symphonia decoder already reads them.
 fn stage_audio(input: &Path) -> Result<PathBuf, String> {
     let clip = crate::audio::load(input)?;
-    let dir = std::env::temp_dir().join("stemruner-audio");
+    if clip.samples.len() * 2 > u32::MAX as usize - 44 {
+        return Err("el audio es demasiado largo para un WAV de 32 bits".into());
+    }
+    let dir = std::env::temp_dir().join(format!("stemruner-audio-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let stem = input
         .file_stem()
@@ -1149,6 +1184,7 @@ fn stage_audio(input: &Path) -> Result<PathBuf, String> {
 
 /// Stereo 16-bit PCM WAV, the format libsndfile handles most reliably.
 fn wav16(rate: u32, samples: &[f32]) -> Vec<u8> {
+    // callers keep the data under 4 GiB (see the guard in stage_audio)
     let data = (samples.len() * 2) as u32;
     let mut out = Vec::with_capacity(44 + data as usize);
     out.extend_from_slice(b"RIFF");
@@ -1170,14 +1206,15 @@ fn wav16(rate: u32, samples: &[f32]) -> Vec<u8> {
     out
 }
 
-/// Run `cmd`, feeding each stderr/stdout line to `on_line`; kills it when cancelled.
+/// Run `cmd`, feeding each stderr line to `on_line`; kills it when cancelled.
+/// stdout is discarded: piping it without reading deadlocks on a full pipe.
 fn stream(
     mut cmd: Command,
     cancel: &AtomicBool,
     mut on_line: impl FnMut(&str),
 ) -> Result<(), String> {
     let mut child = hidden(&mut cmd)
-        .stdout(Stdio::piped())
+        .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| e.to_string())?;

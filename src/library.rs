@@ -77,27 +77,43 @@ fn store() -> Option<PathBuf> {
     store_dir().map(|dir| dir.join("library.json"))
 }
 
+/// Reads JSON; a corrupt file is moved aside instead of being overwritten by the next save.
+pub(crate) fn load_json<T: serde::de::DeserializeOwned + Default>(path: &Path) -> T {
+    let Ok(bytes) = std::fs::read(path) else {
+        return T::default();
+    };
+    serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+        let _ = std::fs::rename(path, path.with_extension("corrupt"));
+        T::default()
+    })
+}
+
+/// Writes JSON beside the target and renames it, so a crash cannot leave half a file.
+pub(crate) fn save_json<T: Serialize>(path: &Path, value: &T) {
+    let Some(dir) = path.parent() else { return };
+    let _ = std::fs::create_dir_all(dir);
+    let Ok(json) = serde_json::to_vec_pretty(value) else {
+        return;
+    };
+    let tmp = path.with_extension("tmp");
+    if std::fs::write(&tmp, json).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
+    }
+}
+
 impl Library {
     pub fn load() -> Self {
         let Some(path) = store() else {
             return Self::default();
         };
-        let mut lib: Self = std::fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let mut lib: Self = load_json(&path);
         lib.path = Some(path);
         lib
     }
 
     pub fn save(&self) {
         let Some(path) = &self.path else { return };
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Ok(json) = serde_json::to_vec_pretty(self) {
-            let _ = std::fs::write(path, json);
-        }
+        save_json(path, self);
     }
 
     /// Index of the song at `path`, adding it when new.
@@ -173,5 +189,25 @@ mod tests {
         assert_eq!(date_label(now() - 86_400), "Ayer");
         // 2007-09-02
         assert_eq!(date_label(1_188_691_200), "2 sep");
+    }
+
+    #[test]
+    fn a_corrupt_file_is_kept_aside_and_saved_atomically() {
+        let dir = std::env::temp_dir().join(format!("stemruner-store-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("library.json");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&path, b"{ not json").unwrap();
+        let lib: Library = load_json(&path);
+        assert!(
+            lib.songs.is_empty(),
+            "a broken file loads as an empty library"
+        );
+        assert!(!path.exists(), "and is moved aside, never overwritten");
+        assert!(path.with_extension("corrupt").exists());
+        save_json(&path, &lib);
+        assert!(path.exists(), "the next save writes a fresh file");
+        assert!(load_json::<Library>(&path).songs.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

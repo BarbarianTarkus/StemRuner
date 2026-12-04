@@ -71,6 +71,7 @@ impl Metronome {
         let mut wait = 0.0f64;
         let mut beat = 0u32;
         let mut started = false;
+        let mut start_seen = f64::NAN;
         let sh = shared.clone();
         let stream = device
             .build_output_stream(
@@ -84,11 +85,13 @@ impl Metronome {
                     }
                     let bpm = sh.bpm.load(Ordering::Relaxed) as f32 / 100.0;
                     let beats = sh.beats.load(Ordering::Relaxed).max(1);
-                    if !started {
-                        let pos = f64::from_bits(sh.start.load(Ordering::Relaxed));
+                    let pos = f64::from_bits(sh.start.load(Ordering::Relaxed));
+                    // a seek or an align() moves the anchor: restart the grid there
+                    if !started || pos != start_seen {
                         wait = ((next_beat(pos, bpm) - pos) * rate as f64).max(0.0);
                         beat = ((pos / interval(bpm)).round() as u32) % beats;
                         started = true;
+                        start_seen = pos;
                     }
                     let frames = out.len() / 2;
                     for f in 0..frames {
