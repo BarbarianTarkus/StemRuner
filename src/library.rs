@@ -9,7 +9,7 @@ pub struct Library {
     pub songs: Vec<Song>,
     /// Where to save; `None` keeps a library in memory only (headless tests).
     #[serde(skip)]
-    path: Option<PathBuf>,
+    pub(crate) path: Option<PathBuf>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -96,6 +96,8 @@ pub(crate) fn save_json<T: Serialize>(path: &Path, value: &T) {
         return;
     };
     let tmp = path.with_extension("tmp");
+    // Keep the previous good copy so a bad save never costs a whole library.
+    let _ = std::fs::copy(path, path.with_extension("bak"));
     if std::fs::write(&tmp, json).is_ok() {
         let _ = std::fs::rename(&tmp, path);
     }
@@ -213,6 +215,32 @@ mod tests {
         save_json(&path, &lib);
         assert!(path.exists(), "the next save writes a fresh file");
         assert!(load_json::<Library>(&path).songs.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn every_save_keeps_the_previous_library_beside_it() {
+        let dir = std::env::temp_dir().join(format!("stemruner-bak-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("library.json");
+        let mut lib = Library::default();
+        lib.songs.push(Song {
+            path: PathBuf::from("a.wav"),
+            fragments: Vec::new(),
+            secs: Some(1.0),
+            added: 1,
+        });
+        save_json(&path, &lib);
+        lib.songs.push(Song {
+            path: PathBuf::from("b.wav"),
+            fragments: Vec::new(),
+            secs: Some(2.0),
+            added: 2,
+        });
+        save_json(&path, &lib);
+        let bak: Library = load_json(&path.with_extension("bak"));
+        assert_eq!(bak.songs.len(), 1, "the backup holds the previous save");
+        assert_eq!(load_json::<Library>(&path).songs.len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
