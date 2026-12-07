@@ -62,6 +62,8 @@ fn main() {
         }
         return;
     }
+    // Title bar, taskbar and Alt+Tab show the same art as the MSIX tiles.
+    let _ = rune::set_app_icon(include_bytes!("../assets/icon.png").to_vec());
     rune::run(AppSpec::<State> {
         scenes: &[
             ("demo", |s: &mut State| s.load_demo()),
