@@ -131,7 +131,12 @@ pub(crate) fn run_action(s: &mut State, name: &str) -> bool {
         .map(|(id, _, _)| *id)
         .find(|id| s.settings.binding(id).eq_ignore_ascii_case(name));
     match action {
-        Some("play") => s.play_pause(),
+        Some("play") => {
+            // space is the multitrack's transport: the normal view plays from its button
+            if s.multi_active() {
+                s.play_pause();
+            }
+        }
         Some("back") => s.seek(s.playhead - 2.0),
         Some("forward") => s.seek(s.playhead + 2.0),
         Some("clear") => {

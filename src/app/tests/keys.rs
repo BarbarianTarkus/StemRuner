@@ -118,6 +118,19 @@ fn enter_activates_the_control_that_was_clicked() {
 }
 
 #[test]
+fn space_only_drives_the_multitrack() {
+    let mut rt = demo_rt();
+    rt.frame(0.0);
+    rt.state.playing = true;
+    press(&mut rt, " ", rune::Mods::default());
+    assert!(rt.state.playing, "space leaves the normal view alone");
+    rt.state.multi = true;
+    rt.state.lanes = vec![Lane::full("Vocals".into(), audio::Clip::synthetic(0.2))];
+    press(&mut rt, " ", rune::Mods::default());
+    assert!(!rt.state.playing, "space pauses the multitrack");
+}
+
+#[test]
 fn escape_closes_the_settings_modal() {
     let mut rt = demo_rt();
     rt.frame(0.0);
