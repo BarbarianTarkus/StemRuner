@@ -131,6 +131,24 @@ fn space_only_drives_the_multitrack() {
 }
 
 #[test]
+fn space_is_the_transport_even_with_a_control_focused() {
+    let mut rt = demo_app_rt();
+    rt.frame(0.0);
+    rt.state.multi = true;
+    rt.state.lanes = vec![Lane::full("Vocals".into(), audio::Clip::synthetic(0.2))];
+    rt.frame(0.016);
+    click(&mut rt, "lane-mute-0");
+    assert!(rt.state.lanes[0].muted, "the mute button took the click");
+    rt.state.playing = true;
+    key(&mut rt, Key::Text(" ".into()));
+    assert!(
+        rt.state.lanes[0].muted,
+        "space leaves the focused button alone"
+    );
+    assert!(!rt.state.playing, "space pauses the multitrack");
+}
+
+#[test]
 fn escape_closes_the_settings_modal() {
     let mut rt = demo_rt();
     rt.frame(0.0);

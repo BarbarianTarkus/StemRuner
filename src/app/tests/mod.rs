@@ -8,7 +8,7 @@ fn demo_rt() -> Runtime<State> {
     demo_rt_sized(1040.0, 700.0)
 }
 
-fn demo_rt_sized(w: f32, h: f32) -> Runtime<State> {
+fn demo_state() -> State {
     // the app's source language; tests assert its strings
     rust_i18n::set_locale("es");
     // in-memory library: headless tests never touch the user's file
@@ -18,8 +18,12 @@ fn demo_rt_sized(w: f32, h: f32) -> Runtime<State> {
     };
     state.load_demo();
     state.side_tab = SideTab::Fragments;
+    state
+}
+
+fn demo_rt_sized(w: f32, h: f32) -> Runtime<State> {
     Runtime::new(
-        state,
+        demo_state(),
         view::view,
         (w, h),
         Env {
@@ -27,6 +31,19 @@ fn demo_rt_sized(w: f32, h: f32) -> Runtime<State> {
             scale: 2.0,
         },
     )
+}
+
+/// The app as main() builds it, headless: the key tests need its real key routing.
+fn demo_app_rt() -> Runtime<State> {
+    crate::stem_app()
+        .init(demo_state)
+        .headless_runtime(
+            (1040.0, 700.0),
+            Env {
+                system_dark: true,
+                scale: 2.0,
+            },
+        )
 }
 
 /// A 16-bit mono 8 kHz WAV, one second of a 440 Hz tone.

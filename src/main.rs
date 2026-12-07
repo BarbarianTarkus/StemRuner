@@ -18,12 +18,12 @@ mod tempo;
 mod view;
 
 pub(crate) use app::files::{multi_scene, open_dialog, poll, reveal};
-pub(crate) use app::keys::on_key;
+pub(crate) use app::keys::{on_key, on_key_capture};
 pub(crate) use app::{Filter, Lane, SideTab, State};
 
 use std::path::PathBuf;
 
-use rune::AppSpec;
+use rune::{App, AppSpec};
 
 fn init() -> State {
     let mut s = State::load();
@@ -71,7 +71,12 @@ fn main() {
     }
     // Title bar, taskbar and Alt+Tab show the same art as the MSIX tiles.
     let _ = rune::set_app_icon(include_bytes!("../assets/icon.png").to_vec());
-    rune::run(AppSpec::<State> {
+    stem_app().run();
+}
+
+/// The app as it ships; the tests build their headless runtime from this too.
+fn stem_app() -> App<State> {
+    App::new(AppSpec::<State> {
         scenes: &[
             ("demo", |s: &mut State| s.load_demo()),
             ("multi", multi_scene),
@@ -80,5 +85,6 @@ fn main() {
         on_key: Some(on_key),
         min_size: Some((900.0, 620.0)),
         ..AppSpec::new("StemRuner", (1040.0, 700.0), init, view::view)
-    });
+    })
+    .on_key_capture(on_key_capture)
 }

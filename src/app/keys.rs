@@ -8,6 +8,27 @@ pub(crate) fn on_key(s: &mut State, event: &KeyEvent, _tx: &mut Tx) -> bool {
     handle_key(s, &event.key, &event.mods)
 }
 
+/// Space is the transport even when a control has focus: Rune gives every key to the focused
+/// control first, so `on_key` never sees it after a click on the sidebar or a track.
+pub(crate) fn on_key_capture(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if !matches!(&event.key, Key::Text(t) if t == " ") || tx.text_focused() {
+        return false;
+    }
+    // Modals and a shortcut being recorded keep every key.
+    if s.capturing.is_some()
+        || s.show_settings
+        || s.stems.show_install
+        || s.stems.show_separate
+        || s.song_menu.is_some()
+    {
+        return false;
+    }
+    if s.multi_active() {
+        s.play_pause();
+    }
+    true
+}
+
 /// The shortcut logic, without a `Tx`, so the tests can drive it directly.
 pub(crate) fn handle_key(s: &mut State, key: &Key, mods: &rune::Mods) -> bool {
     let Some(name) = settings::key_name(key) else {
