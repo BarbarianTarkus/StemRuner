@@ -16,13 +16,30 @@ fn plus_and_minus_change_the_speed_and_ctrl_zooms() {
         (rt.state.speed - 1.05).abs() < 1e-3,
         "ctrl+plus leaves the speed alone"
     );
-    assert!(rt.state.zoom > 1.2, "ctrl+plus zooms in: {}", rt.state.zoom);
+    assert!(
+        (rt.state.settings.ui_scale - 1.1).abs() < 1e-3,
+        "ctrl+plus enlarges the interface: {}",
+        rt.state.settings.ui_scale
+    );
+    press(&mut rt, "+", ctrl);
+    press(&mut rt, "-", ctrl);
     press(&mut rt, "-", ctrl);
     assert!(
-        (rt.state.zoom - 1.0).abs() < 1e-3,
-        "ctrl+minus zooms back out: {}",
-        rt.state.zoom
+        (rt.state.settings.ui_scale - 1.0).abs() < 1e-3,
+        "ctrl+minus shrinks it back: {}",
+        rt.state.settings.ui_scale
     );
+    press(&mut rt, "+", ctrl);
+    press(&mut rt, "0", ctrl);
+    assert!(
+        (rt.state.settings.ui_scale - 1.0).abs() < 1e-3,
+        "ctrl+0 resets the interface: {}",
+        rt.state.settings.ui_scale
+    );
+    let mut alt = rune::Mods::default();
+    alt.alt = true;
+    press(&mut rt, "+", alt);
+    assert!(rt.state.zoom > 1.2, "alt+plus zooms the wave: {}", rt.state.zoom);
 }
 
 #[test]
@@ -53,4 +70,62 @@ fn speed_buttons_stay_inside_the_quarter_to_double_range() {
     rt.pointer_up(x, y);
     rt.frame(0.016);
     assert!((rt.state.speed - 1.0).abs() < 1e-3);
+}
+fn focused_key(rt: &Runtime<State>) -> Option<String> {
+    rt.elements()
+        .into_iter()
+        .find(|e| e.focused)
+        .and_then(|e| e.key)
+}
+
+fn key(rt: &mut Runtime<State>, key: Key) {
+    rt.key(rune::KeyEvent {
+        key,
+        mods: rune::Mods::default(),
+    });
+    rt.frame(0.016);
+}
+
+#[test]
+fn tab_walks_the_controls_and_enter_presses_the_focused_one() {
+    let mut rt = demo_rt();
+    rt.frame(0.0);
+    key(&mut rt, Key::Tab);
+    let first = focused_key(&rt).expect("Tab focuses a control");
+    key(&mut rt, Key::Tab);
+    let second = focused_key(&rt).expect("Tab moves on");
+    assert_ne!(first, second, "Tab reaches the next control");
+    key(&mut rt, Key::Tab);
+    assert!(focused_key(&rt).is_some(), "focus keeps moving forward");
+}
+
+#[test]
+fn enter_activates_the_control_that_was_clicked() {
+    let mut rt = demo_rt();
+    rt.frame(0.0);
+    let mut ctrl = rune::Mods::default();
+    ctrl.ctrl = true;
+    press(&mut rt, "k", ctrl);
+    rt.frame(0.4);
+    click(&mut rt, "ui-zoom-in");
+    assert!((rt.state.settings.ui_scale - 1.1).abs() < 1e-3);
+    key(&mut rt, Key::Enter);
+    assert!(
+        (rt.state.settings.ui_scale - 1.25).abs() < 1e-3,
+        "Enter repeats the focused zoom button: {}",
+        rt.state.settings.ui_scale
+    );
+}
+
+#[test]
+fn escape_closes_the_settings_modal() {
+    let mut rt = demo_rt();
+    rt.frame(0.0);
+    let mut ctrl = rune::Mods::default();
+    ctrl.ctrl = true;
+    press(&mut rt, "k", ctrl);
+    rt.frame(0.4);
+    assert!(rt.state.show_settings);
+    key(&mut rt, Key::Escape);
+    assert!(!rt.state.show_settings, "Escape dismisses the modal");
 }

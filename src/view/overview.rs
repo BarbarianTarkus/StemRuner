@@ -51,7 +51,7 @@ pub(crate) fn overview_gutter(s: &State, p: &Pal, win_w: f32) -> El {
         .min_w(width)
         .py(1.0)
         .gap(6.0)
-        .child(text(t!("CANALES · AUDIO")).font(type_::SECTION).color(p.muted));
+        .child(text(t!("CANALES · AUDIO")).font(p.t(type_::SECTION)).color(p.muted));
     if s.multi {
         gutter = gutter.child(
             row()
@@ -59,7 +59,7 @@ pub(crate) fn overview_gutter(s: &State, p: &Pal, win_w: f32) -> El {
                 .items_center()
                 .child(
                     text(t!("Limpiar S/M"))
-                        .font(type_::MONO_CAPTION)
+                        .font(p.t(type_::MONO_CAPTION))
                         .color(p.subtle),
                 )
                 .child(
@@ -73,7 +73,7 @@ pub(crate) fn overview_gutter(s: &State, p: &Pal, win_w: f32) -> El {
                         .border(1.0, p.line)
                         .hover_fill(p.group)
                         .on_press(|s: &mut State| s.clear_lane_mix())
-                        .child(text(t!("Limpiar")).font(type_::LABEL).color(p.text)),
+                        .child(text(t!("Limpiar")).font(p.t(type_::LABEL)).color(p.text)),
                 ),
         );
     } else {
@@ -122,7 +122,7 @@ fn wave_switch(s: &State, p: &Pal) -> El {
     }
     col()
         .gap(4.0)
-        .child(text(t!("ONDA")).font(type_::SECTION).color(p.muted))
+        .child(text(t!("ONDA")).font(p.t(type_::SECTION)).color(p.muted))
         .child(group)
 }
 
@@ -142,7 +142,7 @@ pub(crate) fn overview_legend(
                 .child(dot(*color).w(6.0).h(6.0))
                 .child(
                     text(name.clone())
-                        .font(type_::MONO_CAPTION)
+                        .font(p.t(type_::MONO_CAPTION))
                         .color(p.muted)
                         .truncate()
                         .max_w(110.0),
@@ -153,7 +153,7 @@ pub(crate) fn overview_legend(
     if frags.is_empty() {
         legend_row = legend_row.child(
             text(t!("Marca A-B para guardar un fragmento"))
-                .font(type_::MONO_CAPTION)
+                .font(p.t(type_::MONO_CAPTION))
                 .color(p.subtle),
         );
     }
@@ -185,7 +185,7 @@ pub(crate) fn overview_zoom(s: &State, p: &Pal) -> El {
                 .on_press(|s: &mut State| s.reset_view())
                 .child(
                     text(format!("{:.1}×", s.zoom))
-                        .font(type_::MONO_CAPTION)
+                        .font(p.t(type_::MONO_CAPTION))
                         .color(p.text),
                 ),
         )
@@ -315,19 +315,19 @@ pub(crate) fn overview_ruler(p: &Pal, start: f64, span: f64) -> El {
         .items_center()
         .child(
             text(timecode(start))
-                .font(type_::MONO_CAPTION)
+                .font(p.t(type_::MONO_CAPTION))
                 .color(p.subtle),
         )
         .child(el().grow(1.0))
         .child(
             text(timecode(start + span * 0.5))
-                .font(type_::MONO_CAPTION)
+                .font(p.t(type_::MONO_CAPTION))
                 .color(p.subtle),
         )
         .child(el().grow(1.0))
         .child(
             text(timecode(start + span))
-                .font(type_::MONO_CAPTION)
+                .font(p.t(type_::MONO_CAPTION))
                 .color(p.subtle),
         )
 }

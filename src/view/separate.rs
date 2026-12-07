@@ -3,23 +3,26 @@ use super::*;
 pub(crate) fn separate_panel(s: &State, p: &Pal, win_w: f32, win_h: f32) -> El {
     let v = sep_view(s, p, win_w, win_h);
     let buttons = sep_buttons(s, p, v.done);
-    let mut footer = row()
+    let mut actions = row().gap(10.0).items_center().flex_wrap().justify_end();
+    for button in buttons {
+        actions = actions.child(button);
+    }
+    let footer = row()
         .w_full()
         .gap(10.0)
         .items_center()
         .child(
             text(v.hint.clone())
-                .font(type_::MONO_CAPTION)
+                .font(p.t(type_::MONO_CAPTION))
                 .color(p.muted)
                 .truncate(),
         )
-        .child(el().grow(1.0));
-    for button in buttons {
-        footer = footer.child(button);
-    }
+        .child(el().grow(1.0))
+        .child(actions);
     el().key("stems-separate-overlay")
         .role("dialog")
         .label(t!("Separar stems"))
+        .modal(true, |s: &mut State| s.stems.close())
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -29,6 +32,8 @@ pub(crate) fn separate_panel(s: &State, p: &Pal, win_w: f32, win_h: f32) -> El {
             col()
                 .key("stems-separate-card")
                 .w(v.card_w)
+                .max_h((win_h - 24.0).max(200.0))
+                .scroll(ScrollSpec::default())
                 .padding(18.0)
                 .gap(12.0)
                 .radius(14.0)
@@ -37,17 +42,23 @@ pub(crate) fn separate_panel(s: &State, p: &Pal, win_w: f32, win_h: f32) -> El {
                 .child(sep_head(p, &v))
                 .child(
                     text(v.env_line.clone())
-                        .font(type_::MONO_CAPTION)
+                        .font(p.t(type_::MONO_CAPTION))
                         .color(p.muted)
                         .truncate(),
                 )
-                .child(
+                .child(if v.stacked {
+                    col()
+                        .w_full()
+                        .gap(12.0)
+                        .child(sep_models(p, &v))
+                        .child(sep_progress(p, &v))
+                } else {
                     row()
                         .w_full()
                         .gap(16.0)
                         .child(sep_models(p, &v))
-                        .child(sep_progress(p, &v)),
-                )
+                        .child(sep_progress(p, &v))
+                })
                 .child(el().h(2.0))
                 .child(footer),
         )
@@ -78,13 +89,32 @@ pub(crate) struct SepView {
     side_w: f32,
     list_h: f32,
     stems_h: f32,
+    stacked: bool,
+    busy: bool,
 }
 
 pub(crate) fn sep_view(s: &State, p: &Pal, win_w: f32, win_h: f32) -> SepView {
-    let card_w = (win_w - 48.0).clamp(660.0, 1100.0);
-    let side_w = (card_w * 0.30).clamp(240.0, 320.0);
-    let list_h = (win_h - 360.0).clamp(150.0, 330.0);
-    let stems_h = (win_h - 520.0).clamp(60.0, 160.0);
+    let stacked = win_w < 760.0;
+    let card_w = if stacked {
+        (win_w - 24.0).clamp(320.0, 1100.0)
+    } else {
+        (win_w - 48.0).clamp(660.0, 1100.0)
+    };
+    let side_w = if stacked {
+        card_w - 36.0
+    } else {
+        (card_w * 0.30).clamp(240.0, 320.0)
+    };
+    let list_h = if stacked {
+        150.0
+    } else {
+        (win_h - 360.0).clamp(150.0, 330.0)
+    };
+    let stems_h = if stacked {
+        120.0
+    } else {
+        (win_h - 520.0).clamp(60.0, 160.0)
+    };
     let song = s.song().map(library::Song::name).unwrap_or_default();
     let done = s
         .song()
@@ -151,11 +181,11 @@ pub(crate) fn sep_view(s: &State, p: &Pal, win_w: f32, win_h: f32) -> SepView {
                 .items_center()
                 .gap(8.0)
                 .child(dot(color))
-                .child(text(cap_first(name)).font(type_::BODY).color(p.text))
+                .child(text(cap_first(name)).font(p.t(type_::BODY)).color(p.text))
                 .child(el().grow(1.0))
                 .child(
                     text(stem_state_label(*state))
-                        .font(type_::MONO_CAPTION)
+                        .font(p.t(type_::MONO_CAPTION))
                         .color(color),
                 )
         })
@@ -244,6 +274,8 @@ pub(crate) fn sep_view(s: &State, p: &Pal, win_w: f32, win_h: f32) -> SepView {
         side_w,
         list_h,
         stems_h,
+        stacked,
+        busy: s.stems.separating,
     }
 }
 
@@ -311,12 +343,12 @@ pub(crate) fn sep_head(p: &Pal, v: &SepView) -> El {
         .items_center()
         .child(
             text(t!("Separar Stems · %{song}", song = v.song))
-                .font(type_::TITLE)
+                .font(p.t(type_::TITLE))
                 .color(p.text)
                 .truncate()
                 .max_w(v.card_w - 320.0),
         )
-        .child(badge(&v.badge_label, p.muted))
+        .child(badge(p, &v.badge_label, p.muted))
         .child(el().grow(1.0))
         .child(dot(if v.ready { p.teal } else { p.muted }))
         .child(
@@ -325,7 +357,7 @@ pub(crate) fn sep_head(p: &Pal, v: &SepView) -> El {
             } else {
                 t!("Entorno sin instalar")
             })
-            .font(type_::MONO_CAPTION)
+            .font(p.t(type_::MONO_CAPTION))
             .color(if v.ready { p.teal } else { p.muted }),
         )
 }
@@ -344,16 +376,20 @@ pub(crate) fn sep_models(p: &Pal, v: &SepView) -> El {
                 .items_center()
                 .child(
                     text(t!("MODELOS DISPONIBLES"))
-                        .font(type_::SECTION)
+                        .font(p.t(type_::SECTION))
                         .color(p.muted),
                 )
                 .child(el().grow(1.0))
-                .child(
-                    text(t!("%{have} de %{total} descargados", have = v.have, total = v.total))
-                        .font(type_::MONO_CAPTION)
-                        .color(p.muted)
-                        .truncate(),
-                )
+                .children(if v.card_w < 900.0 {
+                    Vec::new()
+                } else {
+                    vec![
+                        text(t!("%{have} de %{total} descargados", have = v.have, total = v.total))
+                            .font(p.t(type_::MONO_CAPTION))
+                            .color(p.muted)
+                            .truncate(),
+                    ]
+                })
                 .child(
                     flat(p, "stems-models", t!("Usar modelos descargados…")).on_press_tx(
                         |s: &mut State, tx: &mut Tx| {
@@ -395,6 +431,8 @@ pub(crate) fn sep_models(p: &Pal, v: &SepView) -> El {
         .child(
             col()
                 .key("stems-model-list")
+                .role("radiogroup")
+                .label(t!("Modelos disponibles"))
                 .w_full()
                 .min_w(0.0)
                 .min_h(0.0)
@@ -414,7 +452,7 @@ fn usage_row(p: &Pal, key: &'static str, label: &str, frac: f32, value: String) 
         .items_center()
         .child(
             text(label)
-                .font(type_::MONO_CAPTION)
+                .font(p.t(type_::MONO_CAPTION))
                 .color(p.subtle)
                 .w(38.0),
         )
@@ -426,7 +464,7 @@ fn usage_row(p: &Pal, key: &'static str, label: &str, frac: f32, value: String) 
         )
         .child(
             text(value)
-                .font(type_::MONO_CAPTION)
+                .font(p.t(type_::MONO_CAPTION))
                 .color(p.text)
                 .truncate(),
         )
@@ -439,6 +477,7 @@ pub(crate) fn sep_progress(p: &Pal, v: &SepView) -> El {
         .w(v.side_w)
         .min_h(0.0)
         .gap(9.0)
+        .busy(v.busy)
         .padding(12.0)
         .radius(10.0)
         .fill(p.group)
@@ -447,26 +486,28 @@ pub(crate) fn sep_progress(p: &Pal, v: &SepView) -> El {
             row()
                 .w_full()
                 .items_center()
-                .child(text(t!("Progreso")).font(type_::LABEL).color(p.muted))
+                .child(text(t!("Progreso")).font(p.t(type_::LABEL)).color(p.muted))
                 .child(el().grow(1.0))
                 .child(
                     text(format!("{:.0}%", v.pct))
-                        .font(type_::MONO_CAPTION)
+                        .font(p.t(type_::MONO_CAPTION))
                         .color(p.text),
                 ),
         )
         .child(progress_bar(p, v.pct / 100.0, 6.0))
         .child(
             text(v.progress_note.clone())
-                .font(type_::MONO_CAPTION)
-                .color(p.muted),
+                .font(p.t(type_::MONO_CAPTION))
+                .color(p.muted)
+                .truncate(),
         )
         .children(v.timing.as_ref().map_or_else(Vec::new, |t| {
             vec![
                 text(t)
                     .key("stems-estimate")
-                    .font(type_::MONO_CAPTION)
-                    .color(p.subtle),
+                    .font(p.t(type_::MONO_CAPTION))
+                    .color(p.subtle)
+                    .truncate(),
             ]
         }))
         .children(if v.err_note.is_empty() {
@@ -474,13 +515,14 @@ pub(crate) fn sep_progress(p: &Pal, v: &SepView) -> El {
         } else {
             vec![
                 text(v.err_note.clone())
-                    .font(type_::MONO_CAPTION)
+                    .font(p.t(type_::MONO_CAPTION))
                     .color(c("#F87171")),
             ]
         })
         .children(if v.done {
             vec![col()
                 .key("stems-done")
+                .role("status")
                 .w_full()
                 .gap(4.0)
                 .padding(9.0)
@@ -494,13 +536,13 @@ pub(crate) fn sep_progress(p: &Pal, v: &SepView) -> El {
                         .child(dot(p.teal))
                         .child(
                             text(t!("Separación completada"))
-                                .font(type_::LABEL)
+                                .font(p.t(type_::LABEL))
                                 .color(p.teal),
                         ),
                 )
                 .child(
                     text(t!("Abre el multitrack para practicar cada pista."))
-                        .font(type_::MONO_CAPTION)
+                        .font(p.t(type_::MONO_CAPTION))
                         .color(p.muted)
                         .wrap(),
                 )]
@@ -508,12 +550,12 @@ pub(crate) fn sep_progress(p: &Pal, v: &SepView) -> El {
             Vec::new()
         })
         .child(el().w_full().h(1.0).fill(p.line))
-        .child(text(t!("RECURSOS")).font(type_::SECTION).color(p.muted))
+        .child(text(t!("RECURSOS")).font(p.t(type_::SECTION)).color(p.muted))
         .children(match v.usage {
             None => vec![
                 text(t!("Midiendo…"))
                     .key("usage-wait")
-                    .font(type_::MONO_CAPTION)
+                    .font(p.t(type_::MONO_CAPTION))
                     .color(p.subtle),
             ],
             Some(u) => vec![
@@ -551,17 +593,20 @@ pub(crate) fn sep_progress(p: &Pal, v: &SepView) -> El {
         .child(
             row()
                 .w_full()
+                .gap(8.0)
                 .items_center()
                 .child(
                     text(t!("PISTAS RESULTANTES"))
-                        .font(type_::SECTION)
-                        .color(p.muted),
+                        .font(p.t(type_::SECTION))
+                        .color(p.muted)
+                        .truncate(),
                 )
                 .child(el().grow(1.0))
                 .child(
                     text(format!("{} stems · FLAC", v.stems))
-                        .font(type_::MONO_CAPTION)
-                        .color(p.muted),
+                        .font(p.t(type_::MONO_CAPTION))
+                        .color(p.muted)
+                        .truncate(),
                 ),
         )
         .child(

@@ -66,6 +66,7 @@ fn ready_separator(rt: &mut Runtime<State>, base: &Path) {
     rt.state.stems.show_separate = true;
     rt.invalidate();
     rt.frame(0.0);
+    rt.frame(0.4);
 }
 
 #[test]
@@ -87,6 +88,7 @@ fn a_finished_separation_offers_the_multitrack_and_closes() {
         "no timing line once done"
     );
     assert!(rt.find("stems-to-multi").is_some());
+    rt.frame(0.4);
     click(&mut rt, "stems-to-multi");
     assert!(rt.state.multi, "the multitrack opens");
     assert!(!rt.state.stems.show_separate, "the dialog closes");
@@ -173,5 +175,49 @@ fn done_and_usage_still_fit_the_smallest_window() {
     let ([_, vram_y, _, vram_h], _) = rt.presented("usage-vram").unwrap();
     assert!(vram_y + vram_h <= y + ch, "resources spill past the card");
     assert!(rt.presented("usage-vram").is_some());
+    let _ = std::fs::remove_dir_all(base);
+}
+
+#[test]
+fn the_separator_fits_a_zoomed_and_enlarged_interface() {
+    let mut rt = demo_rt_sized(900.0, 620.0);
+    rt.state.settings.ui_scale = 1.5;
+    rt.state.settings.text_scale = Some(1.5);
+    let base = temp_base("separate-zoom");
+    ready_separator(&mut rt, &base);
+    let ([wx, wy, ww, wh], _) = rt.presented("stems-separate-overlay").unwrap();
+    let ([x, y, cw, ch], _) = rt.presented("stems-separate-card").unwrap();
+    assert!(
+        x >= wx - 0.5 && y >= wy - 0.5 && x + cw <= wx + ww + 0.5 && y + ch <= wy + wh + 0.5,
+        "zoomed card {x:.0},{y:.0} {cw:.0}x{ch:.0} escapes {wx:.0},{wy:.0} {ww:.0}x{wh:.0}"
+    );
+    assert!(
+        rt.find("stems-separate-start").is_some(),
+        "the action stays reachable"
+    );
+    let _ = std::fs::remove_dir_all(base);
+}
+
+#[test]
+fn assistive_tech_hears_progress_and_completion() {
+    let mut rt = demo_rt();
+    let base = temp_base("separate-a11y");
+    ready_separator(&mut rt, &base);
+    let tree = rt.accessibility_json().to_string();
+    assert!(
+        tree.contains("\"role\":\"progress-indicator\""),
+        "progress is exposed as a progress bar"
+    );
+    let dir = base.join("stems").join("demo").join("htdemucs_6s.yaml");
+    std::fs::create_dir_all(&dir).unwrap();
+    for stem in ["Vocals", "Drums", "Bass", "Guitar", "Piano", "Other"] {
+        std::fs::write(dir.join(format!("{stem}.flac")), b"").unwrap();
+    }
+    rt.state.stems.outputs = vec![dir.join("Vocals.flac")];
+    rt.invalidate();
+    rt.frame(0.4);
+    let tree = rt.accessibility_json().to_string();
+    assert!(tree.contains("Separación completada"), "completion is announced");
+    assert!(tree.contains("\"role\":\"status\""), "as a live status region");
     let _ = std::fs::remove_dir_all(base);
 }

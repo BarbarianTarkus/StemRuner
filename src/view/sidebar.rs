@@ -33,6 +33,7 @@ fn panel(s: &State, p: &Pal, dark: bool, width: f32, drawer: bool) -> El {
         el().key(key)
             .role("tab")
             .label(label.clone())
+            .checked(on)
             .px(8.0)
             .py(3.0)
             .radius(5.0)
@@ -45,7 +46,7 @@ fn panel(s: &State, p: &Pal, dark: bool, width: f32, drawer: bool) -> El {
             .on_press(move |s: &mut State| s.side_tab = which)
             .child(
                 text(label)
-                    .font(type_::SECTION)
+                    .font(p.t(type_::SECTION))
                     .color(if on { p.text } else { p.muted }),
             )
     };
@@ -114,7 +115,7 @@ fn panel(s: &State, p: &Pal, dark: bool, width: f32, drawer: bool) -> El {
                         s.sidebar_drawer = false;
                     }
                 })
-                .child(text(t!("Ajustes…")).font(type_::LABEL).color(p.text))
+                .child(text(t!("Ajustes…")).font(p.t(type_::LABEL)).color(p.text))
                 .child(el().grow(1.0))
                 .child(keycap(p, "Ctrl+K")),
         )
@@ -127,6 +128,7 @@ pub(crate) fn rail(s: &State, p: &Pal, narrow: bool) -> El {
         el().key(key)
             .role("button")
             .label(label)
+            .checked(on)
             .w_full()
             .h(30.0)
             .center()
@@ -147,8 +149,8 @@ pub(crate) fn rail(s: &State, p: &Pal, narrow: bool) -> El {
             })
             .child(
                 text(glyph)
-                    .font(type_::BODY)
-                    .color(if on { p.accent } else { p.muted }),
+                    .font(p.t(type_::BODY))
+                    .color(if on { p.link } else { p.muted }),
             )
     };
     col()
@@ -211,7 +213,7 @@ pub(crate) fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
         .fill(p.accent)
         .hover_fill(p.accent.alpha(0.85))
         .on_press(|s: &mut State| s.save_fragment())
-        .child(text(save_glyph).font(type_::BODY).color(Color::WHITE));
+        .child(text(save_glyph).font(p.t(type_::BODY)).color(Color::WHITE));
     if s.a.is_none() || s.b.is_none() {
         save = save.disabled(true);
     }
@@ -257,7 +259,7 @@ pub(crate) fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
 
     let body = if items.is_empty() {
         text(t!("Aún no hay fragmentos: marca A-B en la onda y guarda uno."))
-            .font(type_::LABEL)
+            .font(p.t(type_::LABEL))
             .color(p.muted)
     } else {
         col().w_full().gap(2.0).children(items)
@@ -295,7 +297,7 @@ pub(crate) fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
                 .child(save),
         )
         .child(tags)
-        .child(text(selection).font(type_::MONO_CAPTION).color(p.subtle))
+        .child(text(selection).font(p.t(type_::MONO_CAPTION)).color(p.subtle))
         .child(
             text_input(&s.frag_query, type_::BODY)
                 .key("frag-search")
@@ -388,7 +390,7 @@ pub(crate) fn fragment_row(s: &State, p: &Pal, dark: bool, i: usize, f: &library
                 .py(1.0)
                 .radius(4.0)
                 .fill(color.alpha(0.18))
-                .child(text(t.clone()).font(type_::MONO_CAPTION).color(color))
+                .child(text(t.clone()).font(p.t(type_::MONO_CAPTION)).color(color))
         })
         .collect();
     row()
@@ -436,10 +438,10 @@ pub(crate) fn fragment_row(s: &State, p: &Pal, dark: bool, i: usize, f: &library
                     row()
                         .gap(6.0)
                         .items_center()
-                        .child(text(name).font(type_::LABEL).color(p.text).truncate())
+                        .child(text(name).font(p.t(type_::LABEL)).color(p.text).truncate())
                         .children(badges),
                 )
-                .child(text(sub).font(type_::MONO_CAPTION).color(color.alpha(0.8))),
+                .child(text(sub).font(p.t(type_::MONO_CAPTION)).color(color.alpha(0.8))),
         )
         .child(
             icon(p, format!("play-{i}"), "▶", t!("Reproducir fragmento")).on_press(
@@ -558,16 +560,16 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
                 .items_center()
                 .child(
                     text(title.clone())
-                        .font(type_::BODY)
+                        .font(p.t(type_::BODY))
                         .color(if selected { p.text } else { p.text.alpha(0.92) })
                         .truncate(),
                 )
                 .child(el().grow(1.0));
             if selected {
-                top = top.child(badge(t!("Activa"), p.teal));
+                top = top.child(badge(p, t!("Activa"), p.teal));
             }
             if let Some(f) = song.fragments.last() {
-                top = top.child(badge(&format!("{:.0}s", f.b - f.a), p.teal));
+                top = top.child(badge(p, &format!("{:.0}s", f.b - f.a), p.teal));
             }
             el().key(format!("song-{i}"))
                 .role("button")
@@ -601,7 +603,7 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
                         .child(top)
                         .child(
                             text(meta)
-                                .font(type_::MONO_CAPTION)
+                                .font(p.t(type_::MONO_CAPTION))
                                 .color(p.muted)
                                 .truncate(),
                         ),
@@ -656,8 +658,8 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
                 .hover_fill(p.group)
                 .press_fill(p.group)
                 .on_press_tx(|s: &mut State, tx: &mut Tx| crate::open_dialog(s, tx))
-                .child(text("+").font(type_::BODY).color(p.muted))
-                .child(text(t!("Añadir canciones…")).font(type_::BODY).color(p.text)),
+                .child(text("+").font(p.t(type_::BODY)).color(p.muted))
+                .child(text(t!("Añadir canciones…")).font(p.t(type_::BODY)).color(p.text)),
         )
         .child(search)
         .child(row().w_full().gap(4.0).children(filters(&Filter::ALL, s)));

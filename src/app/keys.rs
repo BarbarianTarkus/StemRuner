@@ -75,15 +75,31 @@ pub(crate) fn modal_key(s: &mut State, key: &Key) -> Option<bool> {
     None
 }
 
-/// Fixed chords: Ctrl/Cmd + and - zoom, Ctrl/Cmd+K opens the shortcuts.
+/// Fixed chords: Ctrl/Cmd +, - and 0 change the interface size, Alt + and - the waveform.
 pub(crate) fn zoom_chord(s: &mut State, key: &Key, mods: &rune::Mods) -> bool {
-    if !(mods.ctrl || mods.cmd) {
+    if mods.ctrl || mods.cmd {
+        if matches!(key, Key::Text(t) if t.eq_ignore_ascii_case("k")) {
+            s.show_settings = !s.show_settings;
+            s.capturing = None;
+            return true;
+        }
+        if matches!(key, Key::Text(t) if t == "0") {
+            s.settings.zoom_reset();
+            return true;
+        }
+        let up = match &key {
+            Key::Text(t) if t == "+" || t == "=" => Some(true),
+            Key::Text(t) if t == "-" || t == "_" => Some(false),
+            _ => None,
+        };
+        if let Some(up) = up {
+            s.settings.zoom_step(up);
+            return true;
+        }
         return false;
     }
-    if matches!(key, Key::Text(t) if t.eq_ignore_ascii_case("k")) {
-        s.show_settings = !s.show_settings;
-        s.capturing = None;
-        return true;
+    if !mods.alt {
+        return false;
     }
     let step = match &key {
         Key::Text(t) if t == "+" || t == "=" => Some(1.6),

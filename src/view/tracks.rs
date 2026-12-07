@@ -18,21 +18,22 @@ pub(crate) fn tracks(s: &State, p: &Pal, dark: bool, win_w: f32) -> El {
         };
         rows = rows.child(
             col()
+                .key("tracks-empty")
                 .w_full()
                 .h(120.0)
                 .center()
                 .gap(6.0)
-                .child(text(note).font(type_::BODY).color(p.text))
+                .child(text(note).font(p.t(type_::BODY)).color(p.text))
                 .child(
                     text(t!("Separa los stems y vuelve a este modo."))
-                        .font(type_::LABEL)
+                        .font(p.t(type_::LABEL))
                         .color(p.muted),
                 ),
         );
     }
     for (i, lane) in lanes.iter().enumerate() {
         if i > 0 {
-            rows = rows.child(el().w_full().h(1.0).fill(p.line));
+            rows = rows.child(el().key(format!("{prefix}-sep-{i}")).w_full().h(1.0).fill(p.line));
         }
         rows = rows.child(lane_row(s, p, dark, prefix, i, lane, win_w));
     }
@@ -105,6 +106,13 @@ pub(crate) fn lane_row(
         .key(format!("{prefix}-volume-{i}"))
         .role("slider")
         .label(t!("Volumen de %{lane}", lane = t!(&lane.name)))
+        .range_value(lane.volume as f64, 0.0, 1.0)
+        .range_step(0.05)
+        .focusable(true)
+        .on_step(move |s: &mut State, dir: i32, _tx: &mut Tx| {
+            let current = s.active_lanes_mut().get(i).map_or(0.0, |l| l.volume);
+            s.set_lane_volume(i, current + dir as f32 * 0.05);
+        })
         .w(track_w)
         .h(4.0)
         .radius(2.0)
@@ -119,8 +127,9 @@ pub(crate) fn lane_row(
         el().key(key)
             .role("button")
             .label(name.to_string())
-            .w(20.0)
-            .h(18.0)
+            .checked(on)
+            .w(24.0)
+            .h(24.0)
             .center()
             .radius(3.0)
             .fill(if on { p.accent } else { p.card })
@@ -134,11 +143,12 @@ pub(crate) fn lane_row(
             })
             .child(
                 text(glyph.to_string())
-                    .font(type_::MONO_CAPTION)
+                    .font(p.t(type_::MONO_CAPTION))
                     .color(if on { Color::WHITE } else { p.muted }),
             )
     };
     row()
+        .key(format!("{prefix}-row-{i}"))
         .w_full()
         .grow(1.0)
         .min_h(56.0)
@@ -158,14 +168,14 @@ pub(crate) fn lane_row(
                         .child(dot(color).w(7.0).h(7.0))
                         .child(
                             text(t!(lane.name.clone()))
-                                .font(type_::LABEL)
+                                .font(p.t(type_::LABEL))
                                 .color(p.text)
                                 .truncate(),
                         )
                         .child(el().grow(1.0))
                         .child(
                             text(lane_status(lane))
-                                .font(type_::MONO_CAPTION)
+                                .font(p.t(type_::MONO_CAPTION))
                                 .color(status_color),
                         ),
                 )

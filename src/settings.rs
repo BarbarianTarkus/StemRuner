@@ -14,6 +14,12 @@ pub const ACTIONS: [(&str, &str, &str); 6] = [
     ("settings", "Abrir los ajustes", "K"),
 ];
 
+/// The interface zoom levels the settings offer.
+pub const UI_SCALES: [f32; 5] = [0.9, 1.0, 1.1, 1.25, 1.5];
+
+/// The text sizes the settings offer, besides following the system.
+pub const TEXT_SCALES: [f32; 4] = [1.0, 1.12, 1.25, 1.5];
+
 /// How the waveform is drawn.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -27,7 +33,7 @@ pub enum WaveMode {
     Detail,
 }
 
-#[derive(Clone, Serialize, Deserialize, Default)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Settings {
     /// Only the bindings the user changed, as (action, key).
     #[serde(default)]
@@ -50,6 +56,12 @@ pub struct Settings {
     /// The interface language; `None` follows the system.
     #[serde(default)]
     pub lang: Option<String>,
+    /// How large the whole interface is drawn, as a multiplier.
+    #[serde(default = "one")]
+    pub ui_scale: f32,
+    /// The text size; `None` follows the system's own text size.
+    #[serde(default)]
+    pub text_scale: Option<f32>,
     /// Where to save; `None` keeps the settings in memory only (headless tests).
     #[serde(skip)]
     path: Option<PathBuf>,
@@ -86,6 +98,27 @@ pub fn key_label(name: &str) -> String {
             t!(name).to_string()
         }
         _ => name.to_string(),
+    }
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            keys: Vec::new(),
+            gap: 0.0,
+            wave_mode: WaveMode::default(),
+            stem_dir: None,
+            stem_env: None,
+            stem_models: None,
+            lang: None,
+            ui_scale: 1.0,
+            text_scale: None,
+            path: None,
+        }
     }
 }
 
@@ -138,6 +171,32 @@ impl Settings {
     pub fn reset(&mut self) {
         self.keys.clear();
         self.save();
+    }
+
+    /// Steps the interface zoom to the next preset and saves it.
+    pub fn zoom_step(&mut self, up: bool) {
+        let i = UI_SCALES
+            .iter()
+            .position(|k| (k - self.ui_scale).abs() < 0.01)
+            .unwrap_or(1);
+        let i = if up {
+            (i + 1).min(UI_SCALES.len() - 1)
+        } else {
+            i.saturating_sub(1)
+        };
+        self.ui_scale = UI_SCALES[i];
+        self.save();
+    }
+
+    /// Puts the interface zoom back at 100 %.
+    pub fn zoom_reset(&mut self) {
+        self.ui_scale = 1.0;
+        self.save();
+    }
+
+    /// The text multiplier: the chosen size, or the system's when automatic.
+    pub fn font_scale(&self, system: f32) -> f32 {
+        self.text_scale.unwrap_or(system).clamp(0.8, 2.0)
     }
 }
 

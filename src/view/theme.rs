@@ -20,7 +20,7 @@ pub(crate) fn primary(p: &Pal, key: impl Into<String>, label: impl Into<String>)
         .fill(p.accent)
         .hover_fill(p.accent.alpha(0.88))
         .press_fill(p.accent.alpha(0.76))
-        .child(text(label).font(type_::BODY).color(Color::WHITE))
+        .child(text(label).font(p.t(type_::BODY)).color(Color::WHITE))
 }
 
 /// A button that is a border and a hover, like the mock's secondary actions.
@@ -36,7 +36,7 @@ pub(crate) fn outlined(p: &Pal, key: impl Into<String>, label: impl Into<String>
         .border(1.0, p.line)
         .hover_fill(p.group)
         .press_fill(p.group)
-        .child(text(label).font(type_::BODY).color(p.text))
+        .child(text(label).font(p.t(type_::BODY)).color(p.text))
 }
 
 /// A button with no background of its own, for inside a group.
@@ -50,7 +50,7 @@ pub(crate) fn flat(p: &Pal, key: impl Into<String>, label: impl Into<String>) ->
         .radius(6.0)
         .hover_fill(p.line)
         .press_fill(p.line)
-        .child(text(label).font(type_::BODY).color(p.text))
+        .child(text(label).font(p.t(type_::BODY)).color(p.text))
 }
 
 /// The pill that holds a minus, a value and a plus, as in the mock.
@@ -70,7 +70,7 @@ pub(crate) fn keycap(p: &Pal, label: impl Into<String>) -> El {
         .radius(5.0)
         .fill(p.group)
         .border(1.0, p.line)
-        .child(text(label).font(type_::MONO_CAPTION).color(p.muted))
+        .child(text(label).font(p.t(type_::MONO_CAPTION)).color(p.muted))
 }
 
 pub(crate) fn dot(color: Color) -> El {
@@ -81,6 +81,7 @@ pub(crate) fn chip(p: &Pal, filter: Filter, on: bool) -> El {
     el().key(filter.key())
         .role("button")
         .label(t!(filter.label()))
+        .checked(on)
         .px(7.0)
         .py(2.0)
         .radius(5.0)
@@ -94,7 +95,7 @@ pub(crate) fn chip(p: &Pal, filter: Filter, on: bool) -> El {
         .on_press(move |s: &mut State| s.set_filter(filter))
         .child(
             text(t!(filter.label()))
-                .font(type_::SECTION)
+                .font(p.t(type_::SECTION))
                 .color(if on { p.text } else { p.muted }),
         )
 }
@@ -104,6 +105,7 @@ pub(crate) fn tag_chip(p: &Pal, key: impl Into<String>, label: impl Into<String>
     el().key(key)
         .role("button")
         .label(label.clone())
+        .checked(on)
         .px(7.0)
         .py(2.0)
         .radius(5.0)
@@ -114,7 +116,7 @@ pub(crate) fn tag_chip(p: &Pal, key: impl Into<String>, label: impl Into<String>
         })
         .border(1.0, if on { p.line } else { Color::TRANSPARENT })
         .hover_fill(p.card)
-        .child(text(label.to_string()).font(type_::SECTION).color(if on {
+        .child(text(label.to_string()).font(p.t(type_::SECTION)).color(if on {
             p.text
         } else {
             p.muted
@@ -133,8 +135,9 @@ pub(crate) fn seg(p: &Pal, key: impl Into<String>, label: impl Into<String>, on:
     };
     let button = el()
         .key(key)
-        .role("button")
+        .role("radio")
         .label(label.to_string())
+        .checked(on)
         .px(7.0)
         .py(2.0)
         .radius(4.0)
@@ -144,7 +147,7 @@ pub(crate) fn seg(p: &Pal, key: impl Into<String>, label: impl Into<String>, on:
             Color::TRANSPARENT
         })
         .hover_fill(p.card)
-        .child(text(label.to_string()).font(type_::SECTION).color(color));
+        .child(text(label.to_string()).font(p.t(type_::SECTION)).color(color));
     if enabled {
         button
     } else {
@@ -164,7 +167,7 @@ pub(crate) fn bulk_bar(p: &Pal, key: &str, label: String, actions: Vec<El>) -> E
         .radius(8.0)
         .fill(p.accent.alpha(0.10))
         .border(1.0, p.accent.alpha(0.35))
-        .child(text(label).font(type_::MONO_CAPTION).color(p.text))
+        .child(text(label).font(p.t(type_::MONO_CAPTION)).color(p.text))
         .child(el().grow(1.0))
         .children(actions)
 }
@@ -198,7 +201,7 @@ pub(crate) fn icon(p: &Pal, key: impl Into<String>, glyph: &str, name: impl Into
         .radius(6.0)
         .hover_fill(p.line)
         .press_fill(p.line)
-        .child(text(glyph).font(type_::BODY).color(p.muted))
+        .child(text(glyph).font(p.t(type_::BODY)).color(p.muted))
 }
 
 /// A stroked 24×24 line icon, as in the mock's SVGs.
@@ -243,24 +246,27 @@ pub(crate) fn tick(p: &Pal, key: impl Into<String>, on: bool, name: impl Into<St
         .press_fill(p.group)
         .child(
             text(if on { "✓" } else { "" })
-                .font(type_::LABEL)
+                .font(p.t(type_::LABEL))
                 .color(Color::WHITE),
         )
 }
 
-pub(crate) fn badge(label: impl Into<String>, color: Color) -> El {
+pub(crate) fn badge(p: &Pal, label: impl Into<String>, color: Color) -> El {
     let label = label.into();
     el().px(7.0)
         .py(2.0)
         .radius(5.0)
         .fill(color.alpha(0.14))
         .border(1.0, color.alpha(0.35))
-        .child(text(label.to_string()).font(type_::SECTION).color(color))
+        .child(text(label.to_string()).font(p.t(type_::SECTION)).color(color))
 }
 
 pub(crate) fn progress_bar(p: &Pal, frac: f32, h: f32) -> El {
     let frac = frac.clamp(0.0, 1.0);
     let mut bar = row()
+        .role("progressbar")
+        .label(t!("Progreso"))
+        .range_value(frac as f64, 0.0, 1.0)
         .w_full()
         .h(h)
         .radius(h * 0.5)
@@ -278,11 +284,11 @@ pub(crate) fn spec_row(p: &Pal, label: impl Into<String>, value: String, color: 
         .w_full()
         .gap(10.0)
         .items_center()
-        .child(text(label).font(type_::LABEL).color(p.muted))
+        .child(text(label).font(p.t(type_::LABEL)).color(p.muted))
         .child(el().grow(1.0))
         .child(
             text(value)
-                .font(type_::MONO_CAPTION)
+                .font(p.t(type_::MONO_CAPTION))
                 .color(color)
                 .truncate(),
         )
@@ -299,7 +305,7 @@ pub(crate) fn menuitem(p: &Pal, key: &str, label: impl Into<String>, enabled: bo
         .px(10.0)
         .py(7.0)
         .radius(7.0)
-        .child(text(label).font(type_::BODY).color(color));
+        .child(text(label).font(p.t(type_::BODY)).color(color));
     if enabled {
         item.hover_fill(p.group)
     } else {

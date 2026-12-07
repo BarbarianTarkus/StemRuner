@@ -5,7 +5,7 @@ pub(crate) fn main_col(s: &State, p: &Pal, dark: bool, win_w: f32) -> El {
     if s.clip.is_none() {
         root = root.child(empty(s, p, dark));
         if !s.status.is_empty() {
-            root = root.child(text(s.status.clone()).font(type_::LABEL).color(p.muted));
+            root = root.child(text(s.status.clone()).font(p.t(type_::LABEL)).color(p.muted));
         }
         return root;
     }
@@ -14,7 +14,7 @@ pub(crate) fn main_col(s: &State, p: &Pal, dark: bool, win_w: f32) -> El {
         .child(tracks(s, p, dark, win_w))
         .child(practice(s, p));
     if !s.status.is_empty() {
-        root = root.child(text(s.status.clone()).font(type_::LABEL).color(p.muted));
+        root = root.child(text(s.status.clone()).font(p.t(type_::LABEL)).color(p.muted));
     }
     root
 }
@@ -28,12 +28,12 @@ pub(crate) fn empty(s: &State, p: &Pal, dark: bool) -> El {
         .gap(12.0)
         .child(
             text(t!("Todavía no hay canciones"))
-                .font(type_::TITLE)
+                .font(p.t(type_::TITLE))
                 .color(p.text),
         )
         .child(
             text(t!("Añade un mp3, flac o wav, o arrástralo aquí, para practicar por fragmentos."))
-                .font(type_::BODY)
+                .font(p.t(type_::BODY))
                 .color(p.muted),
         )
         .child(
@@ -58,7 +58,7 @@ pub(crate) fn mode_switch(s: &State, p: &Pal) -> El {
             .on_press(move |s: &mut State| s.set_multi(multi))
             .child(
                 text(label)
-                    .font(type_::LABEL)
+                    .font(p.t(type_::LABEL))
                     .color(if on { p.text } else { p.muted }),
             );
         if multi && count > 0 {
@@ -69,8 +69,8 @@ pub(crate) fn mode_switch(s: &State, p: &Pal) -> El {
                     .fill(p.accent.alpha(0.2))
                     .child(
                         text(count.to_string())
-                            .font(type_::MONO_CAPTION)
-                            .color(p.accent),
+                            .font(p.t(type_::MONO_CAPTION))
+                            .color(p.link),
                     ),
             );
         }
@@ -108,7 +108,7 @@ pub(crate) fn header(s: &State, p: &Pal, win_w: f32) -> El {
         .child(dot(p.teal).w(8.0).h(8.0))
         .child(
             text(title)
-                .font(type_::TITLE)
+                .font(p.t(type_::TITLE))
                 .color(p.text)
                 .truncate()
                 .max_w((win_w - 560.0).max(120.0)),
@@ -120,7 +120,7 @@ pub(crate) fn header(s: &State, p: &Pal, win_w: f32) -> El {
                 .radius(5.0)
                 .fill(Color::WHITE.alpha(0.05))
                 .border(1.0, Color::WHITE.alpha(0.05))
-                .child(text(folder).font(type_::MONO_CAPTION).color(p.subtle)),
+                .child(text(folder).font(p.t(type_::MONO_CAPTION)).color(p.subtle)),
         );
     }
     head = head.child(el().grow(1.0));
@@ -138,7 +138,7 @@ pub(crate) fn header(s: &State, p: &Pal, win_w: f32) -> El {
                 .child(line_icon(badge_color, ICON_REPEAT))
                 .child(
                     text(t!("Bucle: %{a}–%{b}", a = timecode(a), b = timecode(b)))
-                        .font(type_::MONO_CAPTION)
+                        .font(p.t(type_::MONO_CAPTION))
                         .color(if s.looping { p.text } else { p.muted }),
                 ),
         );
@@ -154,7 +154,7 @@ pub(crate) fn header(s: &State, p: &Pal, win_w: f32) -> El {
             .border(1.0, p.line)
             .hover_fill(p.card)
             .on_press(|s: &mut State| s.stems.open())
-            .child(text(t!("Separar stems…")).font(type_::LABEL).color(p.text)),
+            .child(text(t!("Separar stems…")).font(p.t(type_::LABEL)).color(p.text)),
     );
     head
 }
@@ -270,7 +270,7 @@ pub(crate) fn mini(p: &Pal, key: &str, glyph: &str, name: &str) -> El {
         .hover_fill(p.card)
         .child(
             text(glyph.to_string())
-                .font(type_::MONO_CAPTION)
+                .font(p.t(type_::MONO_CAPTION))
                 .color(p.muted),
         )
 }
@@ -295,8 +295,8 @@ pub(crate) fn ab(p: &Pal, key: &str, label: &'static str, mark_b: bool, name: &s
         })
         .child(
             text(label.to_string())
-                .font(type_::MONO_CAPTION)
-                .color(p.accent),
+                .font(p.t(type_::MONO_CAPTION))
+                .color(p.link),
         )
 }
 
@@ -325,7 +325,7 @@ pub(crate) fn transport(s: &State, p: &Pal) -> El {
             .fill(p.card)
             .border(1.0, p.line)
             .hover_fill(p.group)
-            .child(text(glyph).font(type_::LABEL).color(color))
+            .child(text(glyph).font(p.t(type_::LABEL)).color(color))
     };
     let cut_key = tool("cut", &t!("Cortar el fragmento en el cursor"), "✂", p.text);
     let cut_key = if s.fragment_at_cursor().is_some() {
@@ -390,13 +390,13 @@ pub(crate) fn transport(s: &State, p: &Pal) -> El {
                 .border(1.0, p.line)
                 .child(
                     text(timecode(s.playhead))
-                        .font(type_::MONO_CAPTION)
+                        .font(p.t(type_::MONO_CAPTION))
                         .color(p.text),
                 )
-                .child(text("/").font(type_::MONO_CAPTION).color(p.subtle))
+                .child(text("/").font(p.t(type_::MONO_CAPTION)).color(p.subtle))
                 .child(
                     text(timecode(s.duration()))
-                        .font(type_::MONO_CAPTION)
+                        .font(p.t(type_::MONO_CAPTION))
                         .color(p.muted),
                 ),
         )
@@ -424,7 +424,7 @@ pub(crate) fn practice(s: &State, p: &Pal) -> El {
                 .on_press(move |s: &mut State| s.set_speed(value))
                 .child(
                     text(format!("{value:.2}×"))
-                        .font(type_::MONO_CAPTION)
+                        .font(p.t(type_::MONO_CAPTION))
                         .color(if on { Color::WHITE } else { p.muted }),
                 )
         })
@@ -469,7 +469,7 @@ pub(crate) fn practice(s: &State, p: &Pal) -> El {
         .on_press(|s: &mut State| s.cycle_beat())
         .child(
             text(format!("{}/4", s.beat))
-                .font(type_::BODY)
+                .font(p.t(type_::BODY))
                 .color(p.text),
         );
     let pulse: Vec<El> = (1..=s.beat as usize)
@@ -524,7 +524,7 @@ pub(crate) fn practice(s: &State, p: &Pal) -> El {
         .gap(8.0)
         .items_center()
         .child(el().grow(1.0))
-        .child(text(t!("VELOCIDAD")).font(type_::SECTION).color(p.muted))
+        .child(text(t!("VELOCIDAD")).font(p.t(type_::SECTION)).color(p.muted))
         .child(group(p, chips))
         .child(group(
             p,
@@ -544,7 +544,7 @@ pub(crate) fn practice(s: &State, p: &Pal) -> El {
                 .radius(4.0)
                 .hover_fill(p.card)
                 .on_press(|s: &mut State| s.set_speed(1.0))
-                .child(text("↺").font(type_::BODY).color(p.muted)),
+                .child(text("↺").font(p.t(type_::BODY)).color(p.muted)),
         )
         .child(stems_button(s, p));
     col()
@@ -578,5 +578,5 @@ pub(crate) fn stems_button(s: &State, p: &Pal) -> El {
             s.stems.open();
         })
         .child(dot(if ready { p.teal } else { p.muted.alpha(0.6) }))
-        .child(text(t!("Stems")).font(type_::LABEL).color(p.text))
+        .child(text(t!("Stems")).font(p.t(type_::LABEL)).color(p.text))
 }

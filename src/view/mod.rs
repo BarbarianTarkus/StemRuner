@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use rune::tok::{self, type_};
+use rune::TextStyle;
 use rune::{
     Align, Color, Cursor, Cx, Drag, El, FileDialogOptions, LineCap, Phase, PointerButton,
     ScrollSpec, Shape, Side, Tx, WheelEvent, canvas_with, col, el, row, text, text_input,
@@ -26,15 +27,33 @@ pub(crate) struct Pal {
     accent: Color,
     subtle: Color,
     teal: Color,
+    /// Accent-coloured text, readable on the background.
+    link: Color,
     group: Color,
     deep: Color,
+    /// The text multiplier applied by Pal::t.
+    font: f32,
+}
+
+impl Pal {
+    /// A type token scaled by the text size setting.
+    pub(crate) fn t(&self, style: TextStyle) -> TextStyle {
+        if (self.font - 1.0).abs() < 0.001 {
+            style
+        } else {
+            TextStyle {
+                size: style.size * self.font,
+                ..style
+            }
+        }
+    }
 }
 
 fn c(hex: &str) -> Color {
     rune::color::hex(hex).unwrap_or(Color::WHITE)
 }
 
-fn pal(dark: bool) -> Pal {
+fn pal(dark: bool, font: f32) -> Pal {
     if dark {
         Pal {
             bg: c("#10131A"),
@@ -43,11 +62,13 @@ fn pal(dark: bool) -> Pal {
             line: Color::WHITE.alpha(0.08),
             text: c("#E1E2EC"),
             muted: c("#8E929B"),
-            subtle: c("#626670"),
-            accent: c("#3B82F6"),
+            subtle: c("#8B8F99"),
+            accent: c("#2563EB"),
             teal: c("#34D399"),
+            link: c("#93C5FD"),
             group: c("#0F1116"),
             deep: c("#0C0D0E"),
+            font,
         }
     } else {
         Pal {
@@ -56,20 +77,28 @@ fn pal(dark: bool) -> Pal {
             card: c("#FFFFFF"),
             line: c("#DDE1E7"),
             text: c("#191B23"),
-            muted: c("#6B7280"),
-            subtle: c("#9AA1AC"),
+            muted: c("#5F6673"),
+            subtle: c("#6A707C"),
             accent: c("#2563EB"),
             teal: c("#059669"),
+            link: c("#1D4ED8"),
             group: c("#EEF1F5"),
             deep: c("#EDEFF3"),
+            font,
         }
     }
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let dark = cx.system_dark();
+    cx.zoom(s.settings.ui_scale);
+    cx.web_focus();
+    cx.press_on_return();
+    cx.focus_into_popovers();
+    cx.tab_into_view();
     let (win_w, win_h) = cx.window_size();
-    let p = pal(dark);
+    let p = pal(dark, s.settings.font_scale(cx.system_text_scale()));
+    cx.focus_ring(2.0, 2.0, p.accent);
     let mut root = row()
         .w_full()
         .h_full()
@@ -83,10 +112,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root.child(sidebar_drawer(s, &p, dark, win_w));
     }
     if s.show_settings {
-        root = root.child(settings_panel(s, &p, win_w));
+        root = root.child(settings_panel(s, &p, win_w, win_h));
     }
     if s.stems.show_install {
-        root = root.child(install_panel(s, &p, win_w));
+        root = root.child(install_panel(s, &p, win_w, win_h));
     }
     if s.stems.show_separate {
         root = root.child(separate_panel(s, &p, win_w, win_h));
@@ -119,7 +148,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                         .border(1.0, p.accent.alpha(0.5))
                         .child(
                             text(t!("Suelta para añadir a la biblioteca"))
-                                .font(type_::TITLE)
+                                .font(p.t(type_::TITLE))
                                 .color(p.text),
                         ),
                 ),
@@ -156,5 +185,39 @@ mod tests {
         // narrower than the 0.2 s of air used to panic f64::clamp
         assert_eq!(cut_point(5.0, 5.0, 5.1), 5.1);
         assert_eq!(cut_point(0.0, 5.0, 5.1), 5.1);
+    }
+
+    /// WCAG relative luminance; Color carries linear sRGB channels already.
+    fn luminance(c: Color) -> f32 {
+        0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+    }
+
+    fn contrast(a: Color, b: Color) -> f32 {
+        let (hi, lo) = if luminance(a) > luminance(b) { (a, b) } else { (b, a) };
+        (luminance(hi) + 0.05) / (luminance(lo) + 0.05)
+    }
+
+    #[test]
+    fn every_text_token_reads_on_its_background() {
+        for dark in [true, false] {
+            let p = pal(dark, 1.0);
+            for (role, fg) in [("text", p.text), ("muted", p.muted), ("subtle", p.subtle)] {
+                for (surface, bg) in [("bg", p.bg), ("card", p.card)] {
+                    let ratio = contrast(fg, bg);
+                    assert!(ratio >= 4.5, "{role} on {surface}: {ratio:.2}:1");
+                }
+            }
+            assert!(contrast(p.link, p.bg) >= 4.5, "link on bg: {dark}");
+            assert!(contrast(Color::WHITE, p.accent) >= 4.5, "white on accent");
+            assert!(contrast(p.teal, p.bg) >= 3.0, "teal on bg: {dark}");
+        }
+    }
+
+    #[test]
+    fn the_text_setting_scales_every_type_token() {
+        let p = pal(true, 1.5);
+        assert!((p.t(type_::BODY).size - 19.5).abs() < 0.01);
+        assert!((p.t(type_::SECTION).size - 17.25).abs() < 0.01);
+        assert!((pal(true, 1.0).t(type_::BODY).size - 13.0).abs() < 0.01);
     }
 }
