@@ -107,7 +107,10 @@ fn the_sidebar_filters_searches_and_sorts_songs() {
     rt.state.set_filter(Filter::Fragments);
     assert_eq!(rt.state.visible(), vec![1, 3]);
 
-    let stems = rt.state.stems.base.join("stems").join("Neal And Jack");
+    // a temp base: this test deletes the folder it writes, never the real one
+    let base = temp_base("has-stems");
+    rt.state.stems.base = base.clone();
+    let stems = base.join("stems").join("Neal And Jack");
     std::fs::create_dir_all(&stems).unwrap();
     std::fs::write(stems.join("Vocals.flac"), b"").unwrap();
     rt.state.set_filter(Filter::HasStems);
@@ -115,7 +118,7 @@ fn the_sidebar_filters_searches_and_sorts_songs() {
 
     rt.state.set_filter(Filter::NoStems);
     assert_eq!(rt.state.visible(), vec![0, 2, 3]);
-    std::fs::remove_dir_all(rt.state.stems.base.join("stems")).ok();
+    let _ = std::fs::remove_dir_all(&base);
 }
 
 #[test]
