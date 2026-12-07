@@ -366,6 +366,8 @@ pub(crate) fn install_existing(p: &Pal) -> El {
                         file_name: None,
                         filters: Vec::new(),
                         add_to_recent: true,
+                        allow_directories: false,
+                        filter_label: None,
                     };
                     tx.open_folder(options, |s: &mut State, result, _tx| match result {
                         Ok(Some(path)) => {
@@ -411,6 +413,8 @@ pub(crate) fn install_actions(s: &State, p: &Pal) -> El {
                 file_name: None,
                 filters: Vec::new(),
                 add_to_recent: true,
+                allow_directories: false,
+                filter_label: None,
             };
             tx.open_folder(options, |s: &mut State, result, _tx| match result {
                 Ok(Some(path)) => {

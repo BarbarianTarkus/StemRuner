@@ -14,7 +14,7 @@ No releases, no semver: the rev is the version.
 Cargo keeps the checkout at the exact rev the app uses:
 
 ```
-~/.cargo/git/checkouts/rune-c9b805e9ed8a3730/<rev8>/   # rev8 = first 8 chars, e.g. dc55e61
+~/.cargo/git/checkouts/rune-c9b805e9ed8a3730/<rev8>/   # rev8 = first 8 chars, e.g. ed22520
 ```
 
 The folder hash `rune-c9b805e9ed8a3730` is stable while the URL stays
@@ -43,7 +43,7 @@ git ls-remote https://github.com/anomalyco/rune refs/heads/dev
 ```
 
 2. Replace the old rev in **every** line of `Cargo.toml`: the `rune`
-   dependency and all `[patch.crates-io]` entries. As of dc55e616 the ten
+   dependency and all `[patch.crates-io]` entries. As of ed225203 the nine
    patches are: `wgpu-hal`, `naga`, `winit`, `sctk-adwaita`, `parley_engine`,
    `accesskit_windows`, `accesskit_atspi_common`, `accesskit_unix`,
    `accesskit_macos`. Check the upstream `Cargo.toml` `[patch.crates-io]` list
@@ -69,8 +69,9 @@ A clean `cargo check` is the real test: most breaks are additive public
 fields in structs apps build as literals. Upstream keeps this list of literal
 structs: `AppSpec`, `Env`, `Elevation`, `PaletteSeed`, `OverlaySpec`,
 `TextStyle`, `RunOptions`, `ScrollSpec`, `Span`, `ByteFrame`, `SurfaceDraw`,
-`LayerSpec`. Seen so far: `FileDialogOptions` gained required
-`add_to_recent: bool` (default `true`) in dc55e616 - set it in every literal.
+`LayerSpec`. Seen so far: `FileDialogOptions` gained `add_to_recent`
+(`true`) in dc55e616, then `allow_directories` (`false`) and `filter_label`
+(`None`) in ed225203 - set all three in every literal (StemRuner has four).
 
 5. After a code change, `./package.ps1` (see the `stemruner-release` skill).
 

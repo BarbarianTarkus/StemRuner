@@ -362,6 +362,8 @@ pub(crate) fn sep_models(p: &Pal, v: &SepView) -> El {
                                         .to_vec(),
                                 )],
                                 add_to_recent: true,
+                                allow_directories: false,
+                                filter_label: None,
                             };
                             tx.open_file(options, |s: &mut State, result, _tx| match result {
                                 Ok(Some(file)) => {

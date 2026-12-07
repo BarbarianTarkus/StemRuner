@@ -44,6 +44,8 @@ pub(crate) fn add_files(_s: &mut State, tx: &mut Tx) {
                 vec!["mp3".into(), "flac".into(), "wav".into()],
             )],
             add_to_recent: true,
+            allow_directories: false,
+            filter_label: None,
         },
         |s: &mut State, result, _tx| match result {
             Ok(Some(paths)) => s.add_paths(paths),
