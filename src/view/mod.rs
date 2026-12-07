@@ -118,7 +118,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                         .fill(p.card)
                         .border(1.0, p.accent.alpha(0.5))
                         .child(
-                            text("Suelta para añadir a la biblioteca")
+                            text(t!("Suelta para añadir a la biblioteca"))
                                 .font(type_::TITLE)
                                 .color(p.text),
                         ),

@@ -10,7 +10,7 @@ impl Stems {
         self.busy = true;
         self.step = 0;
         self.pct = 0.0;
-        self.note = "Preparando la instalación…".into();
+        self.note = t!("Preparando la instalación…").to_string();
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
         self.cancel = Arc::new(AtomicBool::new(false));
@@ -23,7 +23,7 @@ impl Stems {
     pub(crate) fn cancel(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
         if self.busy {
-            self.note = "Cancelando…".into();
+            self.note = t!("Cancelando…").to_string();
         }
     }
 
@@ -54,7 +54,7 @@ impl Stems {
                     .trim_end_matches(".ckpt"),
             );
         self.sep_pct = 0.0;
-        self.sep_note = "Preparando el modelo…".into();
+        self.sep_note = t!("Preparando el modelo…").to_string();
         self.sep_est = self.estimate(audio_secs).map(|e| e.secs);
         self.sep_audio = audio_secs;
         self.sep_model = model.filename.clone();
@@ -142,7 +142,7 @@ impl Stems {
                     self.busy = false;
                     self.step = 4;
                     self.pct = 100.0;
-                    self.note = "Entorno listo.".into();
+                    self.note = t!("Entorno listo.").to_string();
                     done = true;
                 }
                 Msg::Probed(variant, name) => {
@@ -166,7 +166,7 @@ impl Stems {
                 Msg::SepStems(stems) => self.sep_stems = stems,
                 Msg::SepDone(outputs) => {
                     self.sep_pct = 100.0;
-                    self.sep_note = format!("{} pistas escritas.", outputs.len());
+                    self.sep_note = t!("%{n} pistas escritas.", n = outputs.len()).to_string();
                     self.sep_stems
                         .iter_mut()
                         .for_each(|(_, st)| *st = StemState::Done);
@@ -176,9 +176,9 @@ impl Stems {
                     done = true;
                 }
                 Msg::Fail(e) => {
-                    if e == "Cancelado" {
-                        self.sep_note = "Separación cancelada.".into();
-                        self.note = "Instalación cancelada.".into();
+                    if e == crate::stems::install::CANCELLED {
+                        self.sep_note = t!("Separación cancelada.").to_string();
+                        self.note = t!("Instalación cancelada.").to_string();
                     } else {
                         self.error = Some(e);
                     }

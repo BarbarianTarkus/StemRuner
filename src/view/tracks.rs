@@ -12,9 +12,9 @@ pub(crate) fn tracks(s: &State, p: &Pal, dark: bool, win_w: f32) -> El {
         .scroll(ScrollSpec::default());
     if lanes.is_empty() {
         let note = if s.stems_loading {
-            "Cargando stems…"
+            t!("Cargando stems…")
         } else {
-            "Sin stems para esta canción"
+            t!("Sin stems para esta canción")
         };
         rows = rows.child(
             col()
@@ -24,7 +24,7 @@ pub(crate) fn tracks(s: &State, p: &Pal, dark: bool, win_w: f32) -> El {
                 .gap(6.0)
                 .child(text(note).font(type_::BODY).color(p.text))
                 .child(
-                    text("Separa los stems y vuelve a este modo.")
+                    text(t!("Separa los stems y vuelve a este modo."))
                         .font(type_::LABEL)
                         .color(p.muted),
                 ),
@@ -72,9 +72,9 @@ pub(crate) fn lane_color(name: &str) -> Color {
 
 pub(crate) fn lane_status(lane: &crate::Lane) -> String {
     if lane.solo {
-        "Solo".into()
+        t!("Solo").into()
     } else if lane.muted {
-        "Silenciada".into()
+        t!("Silenciada").into()
     } else {
         format!("{}%", (lane.volume * 100.0).round() as i32)
     }
@@ -104,7 +104,7 @@ pub(crate) fn lane_row(
     let slider = el()
         .key(format!("{prefix}-volume-{i}"))
         .role("slider")
-        .label(format!("Volumen de {}", lane.name))
+        .label(t!("Volumen de %{lane}", lane = t!(&lane.name)))
         .w(track_w)
         .h(4.0)
         .radius(2.0)
@@ -115,7 +115,7 @@ pub(crate) fn lane_row(
         })
         .child(el().w(level_w).h(4.0).radius(2.0).fill(color.alpha(0.8)));
     let toggle = |key: String, glyph: &'static str, on: bool, mute: bool| {
-        let name = if mute { "Silenciar" } else { "Solo" };
+        let name = if mute { t!("Silenciar") } else { t!("Solo") };
         el().key(key)
             .role("button")
             .label(name.to_string())
@@ -157,7 +157,7 @@ pub(crate) fn lane_row(
                         .items_center()
                         .child(dot(color).w(7.0).h(7.0))
                         .child(
-                            text(lane.name.clone())
+                            text(t!(lane.name.clone()))
                                 .font(type_::LABEL)
                                 .color(p.text)
                                 .truncate(),
@@ -206,7 +206,7 @@ pub(crate) fn lane_wave(
     let mut wave = el()
         .key(format!("{prefix}-wave-{i}"))
         .role("group")
-        .label(format!("Forma de onda de {}", lane.name))
+        .label(t!("Forma de onda de %{lane}", lane = t!(&lane.name)))
         .grow(1.0)
         .min_w(0.0)
         .h_full()
@@ -241,7 +241,7 @@ pub(crate) fn lane_wave(
             let x = ((at - start) / span_min) as f32 * w;
             el().key(key)
                 .role("slider")
-                .label(label.to_string())
+                .label(label)
                 .absolute(x - 7.0, 0.0)
                 .w(14.0)
                 .h_full()
@@ -271,7 +271,7 @@ pub(crate) fn lane_wave(
         wave = wave.child(
             el().key("playhead-handle")
                 .role("slider")
-                .label("Mover el cursor de reproducción")
+                .label(t!("Mover el cursor de reproducción"))
                 .absolute(head_x - 7.0, 0.0)
                 .w(14.0)
                 .h(48.0)
@@ -291,8 +291,8 @@ pub(crate) fn lane_wave(
                 }),
         );
         if let (Some(a), Some(b)) = (s.a, s.b) {
-            wave = wave.child(grab("handle-a".into(), a, false, "Mover el inicio A"));
-            wave = wave.child(grab("handle-b".into(), b, true, "Mover el final B"));
+            wave = wave.child(grab("handle-a".into(), a, false, &t!("Mover el inicio A")));
+            wave = wave.child(grab("handle-b".into(), b, true, &t!("Mover el final B")));
         }
     }
     wave

@@ -51,21 +51,21 @@ pub(crate) fn overview_gutter(s: &State, p: &Pal, win_w: f32) -> El {
         .min_w(width)
         .py(1.0)
         .gap(6.0)
-        .child(text("CANALES · AUDIO").font(type_::SECTION).color(p.muted));
+        .child(text(t!("CANALES · AUDIO")).font(type_::SECTION).color(p.muted));
     if s.multi {
         gutter = gutter.child(
             row()
                 .gap(6.0)
                 .items_center()
                 .child(
-                    text("Limpiar S/M")
+                    text(t!("Limpiar S/M"))
                         .font(type_::MONO_CAPTION)
                         .color(p.subtle),
                 )
                 .child(
                     el().key("clear-lane")
                         .role("button")
-                        .label("Quitar mute y solo de todos los carriles")
+                        .label(t!("Quitar mute y solo de todos los carriles"))
                         .px(7.0)
                         .py(2.0)
                         .radius(4.0)
@@ -73,7 +73,7 @@ pub(crate) fn overview_gutter(s: &State, p: &Pal, win_w: f32) -> El {
                         .border(1.0, p.line)
                         .hover_fill(p.group)
                         .on_press(|s: &mut State| s.clear_lane_mix())
-                        .child(text("Limpiar").font(type_::LABEL).color(p.text)),
+                        .child(text(t!("Limpiar")).font(type_::LABEL).color(p.text)),
                 ),
         );
     } else {
@@ -100,21 +100,21 @@ pub(crate) fn overview_gutter(s: &State, p: &Pal, win_w: f32) -> El {
 
 /// The waveform view modes: peaks, RMS core or the true min/max.
 fn wave_switch(s: &State, p: &Pal) -> El {
-    const MODES: [(settings::WaveMode, &str, &str); 3] = [
-        (settings::WaveMode::Peaks, "wave-peaks", "Picos"),
-        (settings::WaveMode::Rms, "wave-rms", "RMS"),
-        (settings::WaveMode::Detail, "wave-detail", "Detalle"),
+    let modes: [(settings::WaveMode, &str, String); 3] = [
+        (settings::WaveMode::Peaks, "wave-peaks", t!("Picos").to_string()),
+        (settings::WaveMode::Rms, "wave-rms", "RMS".to_string()),
+        (settings::WaveMode::Detail, "wave-detail", t!("Detalle").to_string()),
     ];
     let mut group = row()
         .key("wave-switch")
         .role("group")
-        .label("Vista de la onda")
+        .label(t!("Vista de la onda"))
         .padding(2.0)
         .gap(2.0)
         .radius(6.0)
         .fill(p.group)
         .border(1.0, p.line);
-    for (mode, key, label) in MODES {
+    for (mode, key, label) in modes {
         group = group.child(
             seg(p, key, label, s.wave_mode == mode, true)
                 .on_press(move |s: &mut State| s.set_wave_mode(mode)),
@@ -122,7 +122,7 @@ fn wave_switch(s: &State, p: &Pal) -> El {
     }
     col()
         .gap(4.0)
-        .child(text("ONDA").font(type_::SECTION).color(p.muted))
+        .child(text(t!("ONDA")).font(type_::SECTION).color(p.muted))
         .child(group)
 }
 
@@ -152,7 +152,7 @@ pub(crate) fn overview_legend(
     let mut legend_row = row().gap(10.0).items_center().children(legend);
     if frags.is_empty() {
         legend_row = legend_row.child(
-            text("Marca A-B para guardar un fragmento")
+            text(t!("Marca A-B para guardar un fragmento"))
                 .font(type_::MONO_CAPTION)
                 .color(p.subtle),
         );
@@ -169,7 +169,7 @@ pub(crate) fn overview_zoom(s: &State, p: &Pal) -> El {
         .fill(p.deep)
         .border(1.0, Color::WHITE.alpha(0.05))
         .child(
-            mini(p, "zoom-out", "−", "Alejar la onda").on_press(|s: &mut State| {
+            mini(p, "zoom-out", "−", &t!("Alejar la onda")).on_press(|s: &mut State| {
                 let (start, span) = s.view_range();
                 s.zoom_at(1.0 / 1.6, start + span * 0.5);
             }),
@@ -177,7 +177,7 @@ pub(crate) fn overview_zoom(s: &State, p: &Pal) -> El {
         .child(
             el().key("zoom")
                 .role("button")
-                .label("Volver a la canción entera")
+                .label(t!("Volver a la canción entera"))
                 .px(4.0)
                 .py(2.0)
                 .radius(3.0)
@@ -190,7 +190,7 @@ pub(crate) fn overview_zoom(s: &State, p: &Pal) -> El {
                 ),
         )
         .child(
-            mini(p, "zoom-in", "+", "Acercar la onda").on_press(|s: &mut State| {
+            mini(p, "zoom-in", "+", &t!("Acercar la onda")).on_press(|s: &mut State| {
                 let (start, span) = s.view_range();
                 s.zoom_at(1.6, start + span * 0.5);
             }),
@@ -221,7 +221,7 @@ pub(crate) fn overview_nav(s: &State, p: &Pal, frags: &[(f64, f64, Color, String
         nav = nav
             .key("wave-nav")
             .role("slider")
-            .label("Vista de la onda: arrastra para moverte")
+            .label(t!("Vista de la onda: arrastra para moverte"))
             .on_drag(|s: &mut State, dr: &mut Drag, _tx: &mut Tx| {
                 let d = s.duration();
                 if d <= 0.0 || dr.w <= 0.0 {

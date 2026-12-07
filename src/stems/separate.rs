@@ -26,7 +26,7 @@ pub(crate) fn lane_name(path: &Path) -> String {
     let mut chars = stem.chars();
     match chars.next() {
         Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-        None => "Pista".to_string(),
+        None => t!("Pista").to_string(),
     }
 }
 
@@ -73,11 +73,11 @@ pub(crate) fn separate_worker(job: SepJob) {
             .map(|s| (s.clone(), StemState::Queued))
             .collect(),
     ));
-    let _ = tx.send(Msg::Sep(0.0, "Preparando el audio.".into()));
+    let _ = tx.send(Msg::Sep(0.0, t!("Preparando el audio.").to_string()));
     let source = match stage_audio(&input) {
         Ok(path) => path,
         Err(e) => {
-            let _ = tx.send(Msg::Fail(format!("No se pudo leer el audio: {e}")));
+            let _ = tx.send(Msg::Fail(t!("No se pudo leer el audio: %{e}", e = e).to_string()));
             return;
         }
     };
@@ -98,7 +98,7 @@ pub(crate) fn separate_worker(job: SepJob) {
     let mut shown = 0usize;
     let r = stream(cmd, &cancel, |line| {
         if let Some(p) = percent(line) {
-            let _ = tx.send(Msg::Sep(p.clamp(0.0, 99.0), "Procesando…".into()));
+            let _ = tx.send(Msg::Sep(p.clamp(0.0, 99.0), t!("Procesando…").to_string()));
             let done = ((p / 100.0) * names.len() as f32) as usize;
             if done != shown {
                 shown = done;
@@ -119,7 +119,7 @@ pub(crate) fn separate_worker(job: SepJob) {
                 let _ = tx.send(Msg::SepStems(states));
             }
         } else if line.contains("Separation complete") {
-            let _ = tx.send(Msg::Sep(99.0, "Escribiendo las pistas…".into()));
+            let _ = tx.send(Msg::Sep(99.0, t!("Escribiendo las pistas…").to_string()));
         }
     });
     let _ = std::fs::remove_file(&source);
@@ -140,7 +140,7 @@ pub(crate) fn separate_worker(job: SepJob) {
     outputs.sort();
     if outputs.is_empty() {
         let _ = tx.send(Msg::Fail(
-            "La separación terminó sin escribir pistas.".into(),
+            t!("La separación terminó sin escribir pistas.").to_string(),
         ));
         return;
     }
@@ -153,7 +153,7 @@ pub(crate) fn separate_worker(job: SepJob) {
 pub(crate) fn stage_audio(input: &Path) -> Result<PathBuf, String> {
     let clip = crate::audio::load(input)?;
     if clip.samples.len() * 2 > u32::MAX as usize - 44 {
-        return Err("el audio es demasiado largo para un WAV de 32 bits".into());
+        return Err(t!("el audio es demasiado largo para un WAV de 32 bits").to_string());
     }
     let dir = std::env::temp_dir().join(format!("stemruner-audio-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;

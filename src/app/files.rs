@@ -36,11 +36,11 @@ pub fn reveal(path: &std::path::Path, select: bool) {
 pub(crate) fn add_files(_s: &mut State, tx: &mut Tx) {
     tx.open_files(
         FileDialogOptions {
-            title: "Añadir canciones".into(),
+            title: t!("Añadir canciones").to_string(),
             directory: None,
             file_name: None,
             filters: vec![(
-                "Audio".into(),
+                t!("Audio").to_string(),
                 vec!["mp3".into(), "flac".into(), "wav".into()],
             )],
             add_to_recent: true,
@@ -50,7 +50,7 @@ pub(crate) fn add_files(_s: &mut State, tx: &mut Tx) {
         |s: &mut State, result, _tx| match result {
             Ok(Some(paths)) => s.add_paths(paths),
             Ok(None) => {}
-            Err(e) => s.status = format!("Diálogo: {e}"),
+            Err(e) => s.status = t!("Diálogo: %{e}", e = e).to_string(),
         },
     );
 }

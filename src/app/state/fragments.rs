@@ -14,7 +14,7 @@ impl State {
             return;
         };
         let name = if typed.is_empty() {
-            format!("Fragmento {}", song.fragments.len() + 1)
+            t!("Fragmento %{n}", n = song.fragments.len() + 1).to_string()
         } else {
             typed
         };
@@ -28,11 +28,11 @@ impl State {
         match self.editing {
             Some(e) if e < song.fragments.len() => {
                 song.fragments[e] = fragment;
-                self.status = "Fragmento actualizado.".into();
+                self.status = t!("Fragmento actualizado.").to_string();
             }
             _ => {
                 song.fragments.push(fragment);
-                self.status = "Fragmento guardado.".into();
+                self.status = t!("Fragmento guardado.").to_string();
             }
         }
         self.lib.save();
@@ -55,7 +55,7 @@ impl State {
         self.tag_edit.text = f.tags.join(", ");
         self.sync_engine();
         self.status =
-            "Editando: mueve A o B, cambia el nombre o la velocidad y pulsa Actualizar.".into();
+            t!("Editando: mueve A o B, cambia el nombre o la velocidad y pulsa Actualizar.").to_string();
     }
 
     pub(crate) fn cancel_edit(&mut self) {
@@ -179,7 +179,7 @@ impl State {
             .song()
             .and_then(|s| s.fragments.get(at))
             .map_or(0.0, |f| f.b - f.a);
-        self.status = format!("{} fragmentos unidos en uno de {:.1} s.", ids.len(), secs);
+        self.status = t!("%{n} fragmentos unidos en uno de %{secs} s.", n = ids.len(), secs = format!("{secs:.1}")).to_string();
     }
 
     /// The saved fragment the cursor is inside, if any.
@@ -193,7 +193,7 @@ impl State {
     pub(crate) fn cut_at_cursor(&mut self) {
         match self.fragment_at_cursor() {
             Some(i) => self.split_fragment(i, self.playhead),
-            None => self.status = "Pon el cursor dentro de un fragmento para cortarlo.".into(),
+            None => self.status = t!("Pon el cursor dentro de un fragmento para cortarlo.").to_string(),
         }
     }
 
@@ -206,18 +206,23 @@ impl State {
             return;
         };
         if at <= f.a + 0.05 || at >= f.b - 0.05 {
-            self.status = "El cursor debe quedar dentro del fragmento.".into();
+            self.status = t!("El cursor debe quedar dentro del fragmento.").to_string();
             return;
         }
-        // "riff" becomes "riff · parte 1 / parte 2"; cutting a half moves on to parte 3
-        let (base, half) = match f.name.rsplit_once(" · parte ") {
-            Some((base, n)) => (base.to_string(), n.parse::<u32>().unwrap_or(1)),
-            None => (f.name.clone(), 0),
-        };
+        // "riff" becomes "riff · parte 1 / parte 2"; cutting a half moves on to parte 3.
+        // Older names may say "part" instead, so both separators are accepted.
+        let (base, half) = [" · parte ", " · part "]
+            .iter()
+            .find_map(|sep| f.name.rsplit_once(sep))
+            .map_or_else(
+                || (f.name.clone(), 0),
+                |(base, n)| (base.to_string(), n.parse::<u32>().unwrap_or(1)),
+            );
+        let part = |n: u32| format!("{base}{}", t!(" · parte %{n}", n = n));
         let (left_name, right_name) = if half == 0 {
-            (format!("{base} · parte 1"), format!("{base} · parte 2"))
+            (part(1), part(2))
         } else {
-            (f.name.clone(), format!("{base} · parte {}", half + 1))
+            (f.name.clone(), part(half + 1))
         };
         let left = library::Fragment {
             name: left_name,
@@ -243,7 +248,7 @@ impl State {
             self.editing = Some(e + 1);
         }
         self.lib.save();
-        self.status = format!("Fragmento partido en {:.1} s.", at);
+        self.status = t!("Fragmento partido en %{secs} s.", secs = format!("{at:.1}")).to_string();
     }
 
     /// Marks or unmarks a fragment for the joined loop.

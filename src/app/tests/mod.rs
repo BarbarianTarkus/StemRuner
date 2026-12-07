@@ -9,6 +9,8 @@ fn demo_rt() -> Runtime<State> {
 }
 
 fn demo_rt_sized(w: f32, h: f32) -> Runtime<State> {
+    // the app's source language; tests assert its strings
+    rust_i18n::set_locale("es");
     // in-memory library: headless tests never touch the user's file
     let mut state = State {
         lib: library::Library::default(),

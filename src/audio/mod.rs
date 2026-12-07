@@ -225,21 +225,21 @@ pub fn load(path: &Path) -> Result<Clip, String> {
     let meta_opts: MetadataOptions = Default::default();
     let mut format = symphonia::default::get_probe()
         .probe(&hint, mss, fmt_opts, meta_opts)
-        .map_err(|e| format!("formato no soportado ({e})"))?;
+        .map_err(|e| t!("formato no soportado (%{e})", e = e).to_string())?;
     let track = format
         .default_track(TrackType::Audio)
-        .ok_or("sin pista de audio")?;
+        .ok_or(t!("sin pista de audio"))?;
     let track_id = track.id;
     let params = track
         .codec_params
         .as_ref()
         .and_then(|p| p.audio())
         .cloned()
-        .ok_or("códec sin parámetros de audio")?;
+        .ok_or(t!("códec sin parámetros de audio"))?;
     let dec_opts: AudioDecoderOptions = Default::default();
     let mut decoder = symphonia::default::get_codecs()
         .make_audio_decoder(&params, &dec_opts)
-        .map_err(|e| format!("códec no soportado ({e})"))?;
+        .map_err(|e| t!("códec no soportado (%{e})", e = e).to_string())?;
 
     let mut raw: Vec<f32> = Vec::new();
     let mut buf: Vec<f32> = Vec::new();
@@ -260,11 +260,11 @@ pub fn load(path: &Path) -> Result<Clip, String> {
                 raw.extend_from_slice(&buf);
             }
             Err(Error::DecodeError(_)) => continue,
-            Err(e) => return Err(format!("error de decodificación ({e})")),
+            Err(e) => return Err(t!("error de decodificación (%{e})", e = e).to_string()),
         }
     }
     if channels == 0 || raw.is_empty() {
-        return Err("no se decodificó audio".into());
+        return Err(t!("no se decodificó audio").to_string());
     }
     let mut out = Vec::with_capacity(raw.len() * 2 / channels);
     downmix(&mut out, &raw, channels);

@@ -72,10 +72,15 @@ impl Stems {
         }
     }
 
+    /// The runtime line translated for display.
+    pub(crate) fn runtime_label(&self, m: &Model) -> String {
+        t!(self.runtime(m)).to_string()
+    }
+
     /// The hardware line shown above the model list.
     pub(crate) fn device_label(&self) -> String {
         if self.probing {
-            return "Detectando el entorno…".into();
+            return t!("Detectando el entorno…").to_string();
         }
         match self.gpu() {
             Some("DirectML") => self.hw.accel_label(),
@@ -98,10 +103,7 @@ impl Stems {
     /// Use a venv the user already installed (with a ROCm or CUDA torch, say).
     pub(crate) fn adopt(&mut self, dir: PathBuf) -> bool {
         let Some(exe) = exe_in(&dir) else {
-            self.error = Some(format!(
-                "No encuentro audio-separator.exe en {}",
-                dir.display()
-            ));
+            self.error = Some(t!("No encuentro audio-separator.exe en %{dir}", dir = dir.display()).to_string());
             return false;
         };
         self.external = Some(exe);

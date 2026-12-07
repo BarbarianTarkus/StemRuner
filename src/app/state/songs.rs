@@ -72,7 +72,7 @@ impl State {
             }
             Err(e) => {
                 self.clip = None;
-                self.status = format!("No se pudo cargar {}: {e}", path.display());
+                self.status = t!("No se pudo cargar %{path}: %{e}", path = path.display(), e = e).to_string();
             }
         }
         // a new song starts with its own lanes, or none until separation
@@ -136,7 +136,7 @@ impl State {
         self.lib.songs.remove(i);
         self.lib.save();
         self.song_menu = None;
-        self.status = "Canción quitada de la biblioteca; el archivo sigue en disco.".into();
+        self.status = t!("Canción quitada de la biblioteca; el archivo sigue en disco.").to_string();
         if selected {
             if self.lib.songs.is_empty() {
                 self.clear_song();
@@ -205,6 +205,6 @@ impl State {
         self.playhead = 6.0;
         self.layout_51 = false;
         self.build_chans();
-        self.status = "Canción de demostración (en memoria).".into();
+        self.status = t!("Canción de demostración (en memoria).").to_string();
     }
 }

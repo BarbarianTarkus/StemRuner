@@ -58,6 +58,17 @@ aún no está.
 La biblioteca y los fragmentos se guardan en `%APPDATA%\StemRuner\library.json`; los atajos,
 en `%APPDATA%\StemRuner\settings.json`.
 
+## Idiomas
+
+La interfaz está en español e inglés. La primera vez toma el idioma del sistema y puedes
+cambiarlo en **Ajustes…** (`Ctrl+K`) → **Idioma**: **Sistema**, **Español** o **English**, sin
+reiniciar. Los textos viven en `locales/es.json` (el texto original) y `locales/en.json` (la
+traducción), y se incrustan en el ejecutable al compilar.
+
+```sh
+$env:STEMRUNER_LANG='en'; cargo run   # fuerza un idioma sin tocar los ajustes
+```
+
 ## Instalador (Windows)
 
 `powershell -ExecutionPolicy Bypass -File package.ps1` compila en release y deja

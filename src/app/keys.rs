@@ -35,8 +35,16 @@ pub(crate) fn capture_key(s: &mut State, key: &Key, name: &str) -> bool {
         s.settings.set(&action, name);
         s.settings.save();
         if taken.is_some() {
-            s.status =
-                format!("{name} también era el atajo de otra acción; ahora es el de {action}.");
+            let label = crate::settings::ACTIONS
+                .iter()
+                .find(|(id, ..)| *id == action)
+                .map_or(action.as_str(), |a| a.1);
+            s.status = t!(
+                "%{name} también era el atajo de otra acción; ahora es el de %{action}.",
+                name = crate::settings::key_label(name),
+                action = t!(label)
+            )
+            .to_string();
         }
     }
     true

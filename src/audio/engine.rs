@@ -350,7 +350,7 @@ impl Engine {
         let host = cpal::default_host();
         let device = host
             .default_output_device()
-            .ok_or("no hay dispositivo de salida")?;
+            .ok_or(t!("no hay dispositivo de salida"))?;
         let configs = device
             .supported_output_configs()
             .map_err(|e| e.to_string())?;

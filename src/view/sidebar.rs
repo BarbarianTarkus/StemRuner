@@ -56,7 +56,7 @@ fn panel(s: &State, p: &Pal, dark: bool, width: f32, drawer: bool) -> El {
         .gap(4.0)
         .items_center()
         .child(
-            icon(p, "sidebar-close", "⟩", "Plegar la barra lateral").on_press(
+            icon(p, "sidebar-close", "⟩", t!("Plegar la barra lateral")).on_press(
                 move |s: &mut State| {
                     if drawer {
                         s.sidebar_drawer = false;
@@ -68,12 +68,12 @@ fn panel(s: &State, p: &Pal, dark: bool, width: f32, drawer: bool) -> El {
         )
         .child(tab(
             SideTab::Songs,
-            format!("Canciones {songs}"),
+            t!("Canciones %{n}", n = songs).to_string(),
             s.side_tab == SideTab::Songs,
         ))
         .child(tab(
             SideTab::Fragments,
-            format!("Fragmentos {frags}"),
+            t!("Fragmentos %{n}", n = frags).to_string(),
             s.side_tab == SideTab::Fragments,
         ))
         .child(el().grow(1.0));
@@ -101,7 +101,7 @@ fn panel(s: &State, p: &Pal, dark: bool, width: f32, drawer: bool) -> El {
             row()
                 .key("settings-open")
                 .role("button")
-                .label("Atajos…")
+                .label(t!("Ajustes…"))
                 .w_full()
                 .px(12.0)
                 .py(7.0)
@@ -114,7 +114,7 @@ fn panel(s: &State, p: &Pal, dark: bool, width: f32, drawer: bool) -> El {
                         s.sidebar_drawer = false;
                     }
                 })
-                .child(text("Atajos…").font(type_::LABEL).color(p.text))
+                .child(text(t!("Ajustes…")).font(type_::LABEL).color(p.text))
                 .child(el().grow(1.0))
                 .child(keycap(p, "Ctrl+K")),
         )
@@ -122,7 +122,7 @@ fn panel(s: &State, p: &Pal, dark: bool, width: f32, drawer: bool) -> El {
 
 /// What the sidebar leaves behind when collapsed: reopen and a tab per list.
 pub(crate) fn rail(s: &State, p: &Pal, narrow: bool) -> El {
-    let button = |key: &'static str, glyph: &'static str, label: &'static str, which: SideTab| {
+    let button = |key: &'static str, glyph: &'static str, label: &str, which: SideTab| {
         let on = s.side_tab == which;
         el().key(key)
             .role("button")
@@ -159,7 +159,7 @@ pub(crate) fn rail(s: &State, p: &Pal, narrow: bool) -> El {
         .gap(6.0)
         .fill(p.panel)
         .child(
-            icon(p, "sidebar-open", "⟨", "Abrir la barra lateral").on_press(
+            icon(p, "sidebar-open", "⟨", t!("Abrir la barra lateral")).on_press(
                 move |s: &mut State| {
                     if narrow {
                         s.sidebar_drawer = true;
@@ -169,11 +169,11 @@ pub(crate) fn rail(s: &State, p: &Pal, narrow: bool) -> El {
                 },
             ),
         )
-        .child(button("rail-songs", "♪", "Canciones", SideTab::Songs))
+        .child(button("rail-songs", "♪", &t!("Canciones"), SideTab::Songs))
         .child(button(
             "rail-fragments",
             "▤",
-            "Fragmentos",
+            &t!("Fragmentos"),
             SideTab::Fragments,
         ))
         .child(el().grow(1.0))
@@ -183,7 +183,7 @@ pub(crate) fn rail(s: &State, p: &Pal, narrow: bool) -> El {
 pub(crate) fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
     let name = text_input(&s.edit, type_::BODY)
         .key("fragment-name")
-        .label("Nombre del fragmento")
+        .label(t!("Nombre del fragmento"))
         .single_line()
         .grow(1.0)
         .min_w(0.0)
@@ -193,16 +193,16 @@ pub(crate) fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
         .fill(p.card)
         .border(1.0, p.line)
         .color(p.text)
-        .placeholder("Nuevo fragmento…", p.muted)
+        .placeholder(t!("Nuevo fragmento…"), p.muted)
         .on_edit(|s: &mut State| &mut s.edit);
     let save_glyph = if s.editing.is_some() { "✓" } else { "+" };
     let mut save = el()
         .key("save-fragment")
         .role("button")
         .label(if s.editing.is_some() {
-            "Actualizar fragmento"
+            t!("Actualizar fragmento")
         } else {
-            "Guardar fragmento"
+            t!("Guardar fragmento")
         })
         .w(34.0)
         .h(28.0)
@@ -217,7 +217,7 @@ pub(crate) fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
     }
     let tags = text_input(&s.tag_edit, type_::BODY)
         .key("fragment-tags")
-        .label("Etiquetas del fragmento")
+        .label(t!("Etiquetas del fragmento"))
         .single_line()
         .w_full()
         .px(8.0)
@@ -226,11 +226,11 @@ pub(crate) fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
         .fill(p.card)
         .border(1.0, p.line)
         .color(p.text)
-        .placeholder("Etiquetas (ej. intro, solo)", p.muted)
+        .placeholder(t!("Etiquetas (ej. intro, solo)"), p.muted)
         .on_edit(|s: &mut State| &mut s.tag_edit);
     let selection = match (s.a, s.b) {
-        (Some(a), Some(b)) => format!("Selección {} – {}", timecode(a), timecode(b)),
-        _ => "Marca A y B en la onda para guardar".to_string(),
+        (Some(a), Some(b)) => t!("Selección %{a} – %{b}", a = timecode(a), b = timecode(b)).to_string(),
+        _ => t!("Marca A y B en la onda para guardar").to_string(),
     };
 
     let needle = s.frag_query.text.trim().to_lowercase();
@@ -256,7 +256,7 @@ pub(crate) fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
         .unwrap_or_default();
 
     let body = if items.is_empty() {
-        text("Aún no hay fragmentos: marca A-B en la onda y guarda uno.")
+        text(t!("Aún no hay fragmentos: marca A-B en la onda y guarda uno."))
             .font(type_::LABEL)
             .color(p.muted)
     } else {
@@ -264,7 +264,7 @@ pub(crate) fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
     };
 
     let mut chips = vec![
-        tag_chip(p, "frag-filter-all", "Todas", s.frag_filter.is_none())
+        tag_chip(p, "frag-filter-all", t!("Todas"), s.frag_filter.is_none())
             .on_press(|s: &mut State| s.frag_filter = None),
     ];
     for (i, tag) in s.fragment_tags().iter().enumerate() {
@@ -299,7 +299,7 @@ pub(crate) fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
         .child(
             text_input(&s.frag_query, type_::BODY)
                 .key("frag-search")
-                .label("Filtrar fragmentos")
+                .label(t!("Filtrar fragmentos"))
                 .single_line()
                 .w_full()
                 .px(8.0)
@@ -307,9 +307,9 @@ pub(crate) fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
                 .radius(6.0)
                 .fill(p.card)
                 .placeholder(
-                    &format!(
-                        "Filtrar {} fragmentos…",
-                        s.song().map_or(0, |song| song.fragments.len())
+                    t!(
+                        "Filtrar %{n} fragmentos…",
+                        n = s.song().map_or(0, |song| song.fragments.len())
                     ),
                     p.muted,
                 )
@@ -322,11 +322,11 @@ pub(crate) fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
                 outlined(
                     p,
                     "join-loop",
-                    &format!(
-                        "Bucle unido ({}) · {}–{}",
-                        s.join_sel.len(),
-                        timecode(a),
-                        timecode(b)
+                    t!(
+                        "Bucle unido (%{n}) · %{a}–%{b}",
+                        n = s.join_sel.len(),
+                        a = timecode(a),
+                        b = timecode(b)
                     ),
                 )
                 .on_press(|s: &mut State| s.play_joined()),
@@ -337,22 +337,22 @@ pub(crate) fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
         panel = panel.child(bulk_bar(
             p,
             "bulk-frags",
-            format!("{} seleccionados", s.frag_sel.len()),
+            t!("%{n} seleccionados", n = s.frag_sel.len()).to_string(),
             vec![
-                bulk_icon(p, "bulk-frags-clear", ICON_X, "Limpiar seleccion")
+                bulk_icon(p, "bulk-frags-clear", ICON_X, t!("Limpiar seleccion"))
                     .on_press(|s: &mut State| s.frag_sel.clear()),
                 bulk_icon(
                     p,
                     "bulk-frags-merge",
                     ICON_REPEAT,
-                    "Unir los fragmentos seleccionados",
+                    t!("Unir los fragmentos seleccionados"),
                 )
                 .on_press(|s: &mut State| s.bulk_merge_fragments()),
                 bulk_icon(
                     p,
                     "bulk-frags-remove",
                     ICON_TRASH,
-                    "Eliminar los fragmentos seleccionados",
+                    t!("Eliminar los fragmentos seleccionados"),
                 )
                 .on_press(|s: &mut State| s.bulk_remove_fragments()),
             ],
@@ -421,7 +421,7 @@ pub(crate) fn fragment_row(s: &State, p: &Pal, dark: bool, i: usize, f: &library
                 p,
                 format!("frag-pick-{i}"),
                 s.frag_sel.contains(&i),
-                "Seleccionar fragmento",
+                t!("Seleccionar fragmento"),
             )
             .on_press(move |s: &mut State| s.toggle_frag_sel(i)),
         )
@@ -442,7 +442,7 @@ pub(crate) fn fragment_row(s: &State, p: &Pal, dark: bool, i: usize, f: &library
                 .child(text(sub).font(type_::MONO_CAPTION).color(color.alpha(0.8))),
         )
         .child(
-            icon(p, format!("play-{i}"), "▶", "Reproducir fragmento").on_press(
+            icon(p, format!("play-{i}"), "▶", t!("Reproducir fragmento")).on_press(
                 move |s: &mut State| {
                     s.use_fragment(i);
                     if !s.playing {
@@ -452,7 +452,7 @@ pub(crate) fn fragment_row(s: &State, p: &Pal, dark: bool, i: usize, f: &library
             ),
         )
         .child(
-            icon(p, format!("frag-more-{i}"), "⋮", "Acciones del fragmento")
+            icon(p, format!("frag-more-{i}"), "⋮", t!("Acciones del fragmento"))
                 .on_press(move |s: &mut State| s.frag_menu = Some(i)),
         )
 }
@@ -481,19 +481,19 @@ pub(crate) fn frag_menu(s: &State, p: &Pal, i: usize) -> El {
         .fill(p.card)
         .border(1.0, p.line)
         .child(
-            menuitem(p, "frag-menu-play", "Reproducir", true).on_press(move |s: &mut State| {
+            menuitem(p, "frag-menu-play", t!("Reproducir"), true).on_press(move |s: &mut State| {
                 s.frag_menu = None;
                 s.use_fragment(i);
             }),
         )
         .child(
-            menuitem(p, "frag-menu-edit", "Editar", true).on_press(move |s: &mut State| {
+            menuitem(p, "frag-menu-edit", t!("Editar"), true).on_press(move |s: &mut State| {
                 s.frag_menu = None;
                 s.edit_fragment(i);
             }),
         )
         .child(
-            menuitem(p, "frag-menu-cut", "Cortar en el cursor", true).on_press(
+            menuitem(p, "frag-menu-cut", t!("Cortar en el cursor"), true).on_press(
                 move |s: &mut State| {
                     s.frag_menu = None;
                     s.split_fragment(i, cut_at);
@@ -501,7 +501,7 @@ pub(crate) fn frag_menu(s: &State, p: &Pal, i: usize) -> El {
             ),
         )
         .child(
-            menuitem(p, "frag-menu-join", "Incluir en el bucle unido", true).on_press(
+            menuitem(p, "frag-menu-join", t!("Incluir en el bucle unido"), true).on_press(
                 move |s: &mut State| {
                     s.frag_menu = None;
                     s.toggle_join(i);
@@ -509,7 +509,7 @@ pub(crate) fn frag_menu(s: &State, p: &Pal, i: usize) -> El {
             ),
         )
         .child(
-            menuitem(p, "frag-menu-del", "Eliminar", true).on_press(move |s: &mut State| {
+            menuitem(p, "frag-menu-del", t!("Eliminar"), true).on_press(move |s: &mut State| {
                 s.frag_menu = None;
                 s.remove_fragment(i);
             }),
@@ -532,7 +532,7 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
             let song = &s.lib.songs[i];
             let selected = s.index == Some(i);
             let title = match song.name() {
-                name if name.trim().is_empty() => "(sin nombre)".to_string(),
+                name if name.trim().is_empty() => t!("(sin nombre)").to_string(),
                 name => name,
             };
             // dense row, mock style: "4:24 · 8 frag · 2016 Mix"
@@ -564,7 +564,7 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
                 )
                 .child(el().grow(1.0));
             if selected {
-                top = top.child(badge("Activa", p.teal));
+                top = top.child(badge(t!("Activa"), p.teal));
             }
             if let Some(f) = song.fragments.last() {
                 top = top.child(badge(&format!("{:.0}s", f.b - f.a), p.teal));
@@ -588,7 +588,7 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
                         p,
                         format!("song-pick-{i}"),
                         s.song_sel.contains(&i),
-                        "Seleccionar canción",
+                        t!("Seleccionar canción"),
                     )
                     .on_press(move |s: &mut State| s.toggle_song_sel(i)),
                 )
@@ -611,7 +611,7 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
                         p,
                         format!("song-more-{i}"),
                         "⋮",
-                        "Más acciones de la canción",
+                        t!("Más acciones de la canción"),
                     )
                     .on_press(move |s: &mut State| s.song_menu = Some(i)),
                 )
@@ -625,14 +625,14 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
 
     let search = text_input(&s.query, type_::BODY)
         .key("search")
-        .label("Buscar canciones")
+        .label(t!("Buscar canciones"))
         .single_line()
         .w_full()
         .px(8.0)
         .py(4.0)
         .radius(6.0)
         .fill(p.card)
-        .placeholder("Buscar o filtrar…", p.muted)
+        .placeholder(t!("Buscar o filtrar…"), p.muted)
         .on_edit(|s: &mut State| &mut s.query);
 
     let mut panel = col()
@@ -644,7 +644,7 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
             row()
                 .key("add")
                 .role("button")
-                .label("Añadir canciones…")
+                .label(t!("Añadir canciones…"))
                 .w_full()
                 .px(12.0)
                 .py(9.0)
@@ -657,7 +657,7 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
                 .press_fill(p.group)
                 .on_press_tx(|s: &mut State, tx: &mut Tx| crate::open_dialog(s, tx))
                 .child(text("+").font(type_::BODY).color(p.muted))
-                .child(text("Añadir canciones…").font(type_::BODY).color(p.text)),
+                .child(text(t!("Añadir canciones…")).font(type_::BODY).color(p.text)),
         )
         .child(search)
         .child(row().w_full().gap(4.0).children(filters(&Filter::ALL, s)));
@@ -665,15 +665,15 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
         panel = panel.child(bulk_bar(
             p,
             "bulk-songs",
-            format!("{} seleccionadas", s.song_sel.len()),
+            t!("%{n} seleccionadas", n = s.song_sel.len()).to_string(),
             vec![
-                bulk_icon(p, "bulk-songs-clear", ICON_X, "Limpiar seleccion")
+                bulk_icon(p, "bulk-songs-clear", ICON_X, t!("Limpiar seleccion"))
                     .on_press(|s: &mut State| s.song_sel.clear()),
                 bulk_icon(
                     p,
                     "bulk-songs-remove",
                     ICON_TRASH,
-                    "Quitar las canciones seleccionadas",
+                    t!("Quitar las canciones seleccionadas"),
                 )
                 .on_press(|s: &mut State| s.bulk_remove_songs()),
             ],

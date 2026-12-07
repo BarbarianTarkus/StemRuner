@@ -48,7 +48,7 @@ impl Hardware {
         if self.ram_gb > 0.0 {
             format!("{:.0} GB RAM", self.ram_gb)
         } else {
-            "RAM desconocida".into()
+            t!("RAM desconocida").to_string()
         }
     }
 
@@ -56,7 +56,7 @@ impl Hardware {
         if self.vram_gb > 0.0 {
             format!("{:.0} GB VRAM", self.vram_gb)
         } else {
-            "sin GPU detectada".into()
+            t!("sin GPU detectada").to_string()
         }
     }
 

@@ -9,10 +9,11 @@ pub(crate) const ICON_TRASH: &str =
 pub(crate) const ICON_X: &str = "M6 6l12 12M6 18L18 6";
 
 /// The one filled button: playing, closing a dialog.
-pub(crate) fn primary(p: &Pal, key: impl Into<String>, label: &str) -> El {
+pub(crate) fn primary(p: &Pal, key: impl Into<String>, label: impl Into<String>) -> El {
+    let label = label.into();
     el().key(key)
         .role("button")
-        .label(label)
+        .label(label.clone())
         .px(14.0)
         .py(8.0)
         .radius(9.0)
@@ -23,10 +24,11 @@ pub(crate) fn primary(p: &Pal, key: impl Into<String>, label: &str) -> El {
 }
 
 /// A button that is a border and a hover, like the mock's secondary actions.
-pub(crate) fn outlined(p: &Pal, key: impl Into<String>, label: &str) -> El {
+pub(crate) fn outlined(p: &Pal, key: impl Into<String>, label: impl Into<String>) -> El {
+    let label = label.into();
     el().key(key)
         .role("button")
-        .label(label)
+        .label(label.clone())
         .px(12.0)
         .py(8.0)
         .radius(9.0)
@@ -38,10 +40,11 @@ pub(crate) fn outlined(p: &Pal, key: impl Into<String>, label: &str) -> El {
 }
 
 /// A button with no background of its own, for inside a group.
-pub(crate) fn flat(p: &Pal, key: impl Into<String>, label: &str) -> El {
+pub(crate) fn flat(p: &Pal, key: impl Into<String>, label: impl Into<String>) -> El {
+    let label = label.into();
     el().key(key)
         .role("button")
-        .label(label)
+        .label(label.clone())
         .px(9.0)
         .py(4.0)
         .radius(6.0)
@@ -61,7 +64,7 @@ pub(crate) fn group(p: &Pal, kids: Vec<El>) -> El {
         .children(kids)
 }
 
-pub(crate) fn keycap(p: &Pal, label: &str) -> El {
+pub(crate) fn keycap(p: &Pal, label: impl Into<String>) -> El {
     el().px(7.0)
         .py(3.0)
         .radius(5.0)
@@ -77,7 +80,7 @@ pub(crate) fn dot(color: Color) -> El {
 pub(crate) fn chip(p: &Pal, filter: Filter, on: bool) -> El {
     el().key(filter.key())
         .role("button")
-        .label(filter.label())
+        .label(t!(filter.label()))
         .px(7.0)
         .py(2.0)
         .radius(5.0)
@@ -90,16 +93,17 @@ pub(crate) fn chip(p: &Pal, filter: Filter, on: bool) -> El {
         .hover_fill(p.card)
         .on_press(move |s: &mut State| s.set_filter(filter))
         .child(
-            text(filter.label())
+            text(t!(filter.label()))
                 .font(type_::SECTION)
                 .color(if on { p.text } else { p.muted }),
         )
 }
 
-pub(crate) fn tag_chip(p: &Pal, key: impl Into<String>, label: &str, on: bool) -> El {
+pub(crate) fn tag_chip(p: &Pal, key: impl Into<String>, label: impl Into<String>, on: bool) -> El {
+    let label = label.into();
     el().key(key)
         .role("button")
-        .label(label)
+        .label(label.clone())
         .px(7.0)
         .py(2.0)
         .radius(5.0)
@@ -118,7 +122,8 @@ pub(crate) fn tag_chip(p: &Pal, key: impl Into<String>, label: &str, on: bool) -
 }
 
 /// A two-option switch, e.g. Stereo | 5.1.
-pub(crate) fn seg(p: &Pal, key: impl Into<String>, label: &str, on: bool, enabled: bool) -> El {
+pub(crate) fn seg(p: &Pal, key: impl Into<String>, label: impl Into<String>, on: bool, enabled: bool) -> El {
+    let label = label.into();
     let color = if on {
         p.accent
     } else if enabled {
@@ -182,10 +187,11 @@ pub(crate) fn minutes(secs: f64) -> String {
     }
 }
 
-pub(crate) fn icon(p: &Pal, key: impl Into<String>, glyph: &str, name: &str) -> El {
+pub(crate) fn icon(p: &Pal, key: impl Into<String>, glyph: &str, name: impl Into<String>) -> El {
+    let name = name.into();
     el().key(key)
         .role("button")
-        .label(name)
+        .label(name.clone())
         .w(26.0)
         .h(26.0)
         .center()
@@ -207,10 +213,11 @@ pub(crate) fn line_icon(color: Color, d: &'static str) -> El {
 }
 
 /// A bare icon button for list actions (clear, delete, merge).
-pub(crate) fn bulk_icon(p: &Pal, key: impl Into<String>, d: &'static str, name: &str) -> El {
+pub(crate) fn bulk_icon(p: &Pal, key: impl Into<String>, d: &'static str, name: impl Into<String>) -> El {
+    let name = name.into();
     el().key(key)
         .role("button")
-        .label(name)
+        .label(name.clone())
         .w(24.0)
         .h(22.0)
         .center()
@@ -220,10 +227,11 @@ pub(crate) fn bulk_icon(p: &Pal, key: impl Into<String>, d: &'static str, name: 
         .child(line_icon(p.text, d))
 }
 
-pub(crate) fn tick(p: &Pal, key: impl Into<String>, on: bool, name: &str) -> El {
+pub(crate) fn tick(p: &Pal, key: impl Into<String>, on: bool, name: impl Into<String>) -> El {
+    let name = name.into();
     el().key(key)
         .role("checkbox")
-        .label(name)
+        .label(name.clone())
         .checked(on)
         .w(20.0)
         .h(20.0)
@@ -240,7 +248,8 @@ pub(crate) fn tick(p: &Pal, key: impl Into<String>, on: bool, name: &str) -> El 
         )
 }
 
-pub(crate) fn badge(label: &str, color: Color) -> El {
+pub(crate) fn badge(label: impl Into<String>, color: Color) -> El {
+    let label = label.into();
     el().px(7.0)
         .py(2.0)
         .radius(5.0)
@@ -263,7 +272,8 @@ pub(crate) fn progress_bar(p: &Pal, frac: f32, h: f32) -> El {
     bar
 }
 
-pub(crate) fn spec_row(p: &Pal, label: &str, value: String, color: Color) -> El {
+pub(crate) fn spec_row(p: &Pal, label: impl Into<String>, value: String, color: Color) -> El {
+    let label = label.into();
     row()
         .w_full()
         .gap(10.0)
@@ -278,12 +288,13 @@ pub(crate) fn spec_row(p: &Pal, label: &str, value: String, color: Color) -> El 
         )
 }
 
-pub(crate) fn menuitem(p: &Pal, key: &str, label: &str, enabled: bool) -> El {
+pub(crate) fn menuitem(p: &Pal, key: &str, label: impl Into<String>, enabled: bool) -> El {
+    let label = label.into();
     let color = if enabled { p.text } else { p.subtle };
     let item = el()
         .key(key)
         .role("menuitem")
-        .label(label)
+        .label(label.clone())
         .w_full()
         .px(10.0)
         .py(7.0)

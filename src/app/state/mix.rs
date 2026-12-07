@@ -67,7 +67,7 @@ impl State {
         if on {
             self.load_stems();
             if self.stem_count == 0 {
-                self.status = "Sin stems para esta canción: sepáralos primero.".into();
+                self.status = t!("Sin stems para esta canción: sepáralos primero.").to_string();
             }
         } else {
             self.lanes.clear();

@@ -2,8 +2,14 @@
 // No console window next to the app in a release build (Windows).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[macro_use]
+extern crate rust_i18n;
+
+rust_i18n::i18n!("locales", fallback = "en");
+
 mod app;
 mod audio;
+mod i18n;
 mod library;
 mod metronome;
 mod settings;
@@ -21,6 +27,7 @@ use rune::AppSpec;
 
 fn init() -> State {
     let mut s = State::load();
+    i18n::apply(&s.settings);
     if let Some(dir) = &s.settings.stem_models {
         s.stems.set_models_dir(dir.clone());
     }

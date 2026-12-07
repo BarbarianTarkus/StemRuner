@@ -57,10 +57,10 @@ impl Metronome {
         let host = cpal::default_host();
         let device = host
             .default_output_device()
-            .ok_or("no hay dispositivo de salida")?;
+            .ok_or(t!("no hay dispositivo de salida"))?;
         let supported = device.default_output_config().map_err(|e| e.to_string())?;
         if supported.channels() != 2 || supported.sample_format() != SampleFormat::F32 {
-            return Err("la tarjeta no ofrece estéreo f32 por defecto".into());
+            return Err(t!("la tarjeta no ofrece estéreo f32 por defecto").to_string());
         }
         let rate = supported.sample_rate();
         let config: StreamConfig = supported.into();

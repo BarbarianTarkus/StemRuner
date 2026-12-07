@@ -27,17 +27,17 @@ pub(crate) fn empty(s: &State, p: &Pal, dark: bool) -> El {
         .center()
         .gap(12.0)
         .child(
-            text("Todavía no hay canciones")
+            text(t!("Todavía no hay canciones"))
                 .font(type_::TITLE)
                 .color(p.text),
         )
         .child(
-            text("Añade un mp3, flac o wav, o arrástralo aquí, para practicar por fragmentos.")
+            text(t!("Añade un mp3, flac o wav, o arrástralo aquí, para practicar por fragmentos."))
                 .font(type_::BODY)
                 .color(p.muted),
         )
         .child(
-            primary(p, "add-empty", "Añadir canciones…")
+            primary(p, "add-empty", t!("Añadir canciones…"))
                 .on_press_tx(|s: &mut State, tx: &mut Tx| crate::open_dialog(s, tx)),
         )
 }
@@ -47,7 +47,7 @@ pub(crate) fn mode_switch(s: &State, p: &Pal) -> El {
         let mut button = row()
             .key(key)
             .role("button")
-            .label(format!("Reproducir en modo {label}"))
+            .label(t!("Reproducir en modo %{mode}", mode = label))
             .px(9.0)
             .py(4.0)
             .gap(5.0)
@@ -79,7 +79,7 @@ pub(crate) fn mode_switch(s: &State, p: &Pal) -> El {
     row()
         .key("mode-switch")
         .role("group")
-        .label("Modo de reproducción")
+        .label(t!("Modo de reproducción"))
         .padding(2.0)
         .gap(2.0)
         .items_center()
@@ -99,7 +99,7 @@ pub(crate) fn mode_switch(s: &State, p: &Pal) -> El {
 pub(crate) fn header(s: &State, p: &Pal, win_w: f32) -> El {
     let title = s
         .song()
-        .map_or_else(|| "Sin canción".to_string(), |song| song.name());
+        .map_or_else(|| t!("Sin canción").to_string(), |song| song.name());
     let folder = s.song().and_then(|song| song.folder());
     let mut head = row()
         .w_full()
@@ -137,7 +137,7 @@ pub(crate) fn header(s: &State, p: &Pal, win_w: f32) -> El {
                 .border(1.0, badge_color.alpha(0.35))
                 .child(line_icon(badge_color, ICON_REPEAT))
                 .child(
-                    text(format!("Bucle: {}–{}", timecode(a), timecode(b)))
+                    text(t!("Bucle: %{a}–%{b}", a = timecode(a), b = timecode(b)))
                         .font(type_::MONO_CAPTION)
                         .color(if s.looping { p.text } else { p.muted }),
                 ),
@@ -146,7 +146,7 @@ pub(crate) fn header(s: &State, p: &Pal, win_w: f32) -> El {
     head = head.child(mode_switch(s, p)).child(
         el().key("separate-stems")
             .role("button")
-            .label("Separar stems…")
+            .label(t!("Separar stems…"))
             .px(10.0)
             .py(5.0)
             .radius(7.0)
@@ -154,7 +154,7 @@ pub(crate) fn header(s: &State, p: &Pal, win_w: f32) -> El {
             .border(1.0, p.line)
             .hover_fill(p.card)
             .on_press(|s: &mut State| s.stems.open())
-            .child(text("Separar stems…").font(type_::LABEL).color(p.text)),
+            .child(text(t!("Separar stems…")).font(type_::LABEL).color(p.text)),
     );
     head
 }
@@ -301,7 +301,7 @@ pub(crate) fn ab(p: &Pal, key: &str, label: &'static str, mark_b: bool, name: &s
 }
 
 pub(crate) fn transport(s: &State, p: &Pal) -> El {
-    let play_label = if s.playing { "Pausa" } else { "Reproducir" };
+    let play_label = if s.playing { t!("Pausa") } else { t!("Reproducir") };
     let glyph = if s.playing { "❚❚" } else { "▶" };
     // every control is a direct child: nested rows get laid out at the wrong y here
     let center = vec![
@@ -310,11 +310,11 @@ pub(crate) fn transport(s: &State, p: &Pal) -> El {
             s.seek(from);
         }),
         outlined(p, "skip-back", "-5s").on_press(|s: &mut State| s.skip(-5.0)),
-        primary(p, "play", &format!("{glyph}  {play_label}"))
+        primary(p, "play", format!("{glyph}  {play_label}"))
             .on_press(|s: &mut State| s.play_pause()),
         outlined(p, "skip-fwd", "+5s").on_press(|s: &mut State| s.skip(5.0)),
     ];
-    let tool = |key: &'static str, label: &'static str, glyph: &'static str, color: Color| {
+    let tool = |key: &'static str, label: &str, glyph: &'static str, color: Color| {
         el().key(key)
             .role("button")
             .label(label)
@@ -327,7 +327,7 @@ pub(crate) fn transport(s: &State, p: &Pal) -> El {
             .hover_fill(p.group)
             .child(text(glyph).font(type_::LABEL).color(color))
     };
-    let cut_key = tool("cut", "Cortar el fragmento en el cursor", "✂", p.text);
+    let cut_key = tool("cut", &t!("Cortar el fragmento en el cursor"), "✂", p.text);
     let cut_key = if s.fragment_at_cursor().is_some() {
         cut_key.on_press(|s: &mut State| s.cut_at_cursor())
     } else {
@@ -336,7 +336,7 @@ pub(crate) fn transport(s: &State, p: &Pal) -> El {
     let loop_key = el()
         .key("loop")
         .role("button")
-        .label("Bucle A-B")
+        .label(t!("Bucle A-B"))
         .w(26.0)
         .h(26.0)
         .center()
@@ -365,8 +365,8 @@ pub(crate) fn transport(s: &State, p: &Pal) -> El {
             ICON_REPEAT,
         ));
     let right = vec![
-        ab(p, "set-a", "A", false, "Marcar el punto A en el cursor"),
-        ab(p, "set-b", "B", true, "Marcar el punto B en el cursor"),
+        ab(p, "set-a", "A", false, &t!("Marcar el punto A en el cursor")),
+        ab(p, "set-b", "B", true, &t!("Marcar el punto B en el cursor")),
         cut_key,
         loop_key,
     ];
@@ -432,7 +432,7 @@ pub(crate) fn practice(s: &State, p: &Pal) -> El {
     let metro = el()
         .key("metro")
         .role("button")
-        .label("Metrónomo")
+        .label(t!("Metrónomo"))
         .w(26.0)
         .h(26.0)
         .center()
@@ -459,7 +459,7 @@ pub(crate) fn practice(s: &State, p: &Pal) -> El {
     let beats = el()
         .key("beats")
         .role("button")
-        .label("Compás")
+        .label(t!("Compás"))
         .px(10.0)
         .py(5.0)
         .radius(7.0)
@@ -493,7 +493,7 @@ pub(crate) fn practice(s: &State, p: &Pal) -> El {
             p,
             vec![
                 flat(p, "bpm-down", "−").on_press(|s: &mut State| s.set_bpm(s.bpm - 4.0)),
-                flat(p, "bpm", &format!("{:.0} BPM", s.bpm))
+                flat(p, "bpm", format!("{:.0} BPM", s.bpm))
                     .on_press(|s: &mut State| s.set_bpm(120.0)),
                 flat(p, "bpm-up", "+").on_press(|s: &mut State| s.set_bpm(s.bpm + 4.0)),
             ],
@@ -503,7 +503,7 @@ pub(crate) fn practice(s: &State, p: &Pal) -> El {
             p,
             vec![
                 flat(p, "gap-down", "−").on_press(|s: &mut State| s.set_gap(s.gap - 0.5)),
-                flat(p, "gap", &format!("{} s", s.gap)).on_press(|s: &mut State| s.set_gap(0.0)),
+                flat(p, "gap", format!("{} s", s.gap)).on_press(|s: &mut State| s.set_gap(0.0)),
                 flat(p, "gap-up", "+").on_press(|s: &mut State| s.set_gap(s.gap + 0.5)),
             ],
         ))
@@ -524,13 +524,13 @@ pub(crate) fn practice(s: &State, p: &Pal) -> El {
         .gap(8.0)
         .items_center()
         .child(el().grow(1.0))
-        .child(text("VELOCIDAD").font(type_::SECTION).color(p.muted))
+        .child(text(t!("VELOCIDAD")).font(type_::SECTION).color(p.muted))
         .child(group(p, chips))
         .child(group(
             p,
             vec![
                 flat(p, "slower", "−").on_press(|s: &mut State| s.set_speed(s.speed - 0.05)),
-                flat(p, "speed", &format!("{:.2}×", s.speed))
+                flat(p, "speed", format!("{:.2}×", s.speed))
                     .on_press(|s: &mut State| s.set_speed(1.0)),
                 flat(p, "faster", "+").on_press(|s: &mut State| s.set_speed(s.speed + 0.05)),
             ],
@@ -538,7 +538,7 @@ pub(crate) fn practice(s: &State, p: &Pal) -> El {
         .child(
             el().key("speed-reset")
                 .role("button")
-                .label("Volver a 1.00×")
+                .label(t!("Volver a 1.00×"))
                 .px(4.0)
                 .py(2.0)
                 .radius(4.0)
@@ -564,7 +564,7 @@ pub(crate) fn stems_button(s: &State, p: &Pal) -> El {
     let ready = s.stems.installed();
     el().key("stems")
         .role("button")
-        .label("Stems")
+        .label(t!("Stems"))
         .px(10.0)
         .py(5.0)
         .gap(7.0)
@@ -578,5 +578,5 @@ pub(crate) fn stems_button(s: &State, p: &Pal) -> El {
             s.stems.open();
         })
         .child(dot(if ready { p.teal } else { p.muted.alpha(0.6) }))
-        .child(text("Stems").font(type_::LABEL).color(p.text))
+        .child(text(t!("Stems")).font(type_::LABEL).color(p.text))
 }

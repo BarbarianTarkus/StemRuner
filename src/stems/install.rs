@@ -1,6 +1,9 @@
 use super::*;
 
 // Subprocess plumbing: stream, percent, hidden, exe_in.
+/// Internal sentinel: the worker was cancelled; never shown as is.
+pub(crate) const CANCELLED: &str = "cancelled";
+
 /// Run `cmd`, feeding each stderr line to `on_line`; kills it when cancelled.
 /// stdout is discarded: piping it without reading deadlocks on a full pipe.
 pub(crate) fn stream(
@@ -21,7 +24,7 @@ pub(crate) fn stream(
         if cancel.load(Ordering::Relaxed) {
             let _ = child.kill();
             let _ = child.wait();
-            return Err("Cancelado".into());
+            return Err(CANCELLED.into());
         }
         let n = pipe.read(&mut buf).map_err(|e| e.to_string())?;
         if n == 0 {
@@ -45,7 +48,7 @@ pub(crate) fn stream(
         Ok(())
     } else {
         Err(if last.is_empty() {
-            format!("código {status}")
+            t!("código %{status}", status = status).to_string()
         } else {
             last
         })
@@ -101,7 +104,7 @@ pub(crate) fn install_worker(
     };
     let env = base.join("env");
     if let Err(e) = std::fs::create_dir_all(&env) {
-        return fail(&tx, format!("No se pudo crear {}: {e}", env.display()));
+        return fail(&tx, t!("No se pudo crear %{dir}: %{e}", dir = env.display(), e = e).to_string());
     }
     let python = env.join("python").join("python.exe");
 
@@ -112,7 +115,7 @@ pub(crate) fn install_worker(
             let _ = tx.send(Msg::Progress(
                 0,
                 0.0,
-                format!("Descargando Python {PYTHON_VERSION} portable…"),
+                t!("Descargando Python %{version} portable…", version = PYTHON_VERSION).to_string(),
             ));
             let mut cmd = Command::new("curl.exe");
             cmd.args(["-L", "-#", "--fail", "--retry", "2", "-o"]);
@@ -122,19 +125,23 @@ pub(crate) fn install_worker(
                     let _ = tx.send(Msg::Progress(
                         0,
                         35.0 * p / 100.0,
-                        format!("Descargando Python {PYTHON_VERSION} portable… {p:.0}%"),
+                        t!(
+                "Descargando Python %{version} portable… %{p}%",
+                version = PYTHON_VERSION,
+                p = format!("{p:.0}")
+            ).to_string(),
                     ));
                 }
             });
             if let Err(e) = r {
-                return fail(&tx, format!("No se pudo descargar Python: {e}"));
+                return fail(&tx, t!("No se pudo descargar Python: %{e}", e = e).to_string());
             }
         }
-        let _ = tx.send(Msg::Progress(1, 36.0, "Extrayendo Python portable…".into()));
+        let _ = tx.send(Msg::Progress(1, 36.0, t!("Extrayendo Python portable…").to_string()));
         let mut cmd = Command::new("tar.exe");
         cmd.args(["-xf"]).arg(&tar).arg("-C").arg(&env);
         if let Err(e) = stream(cmd, &cancel, |_| {}) {
-            return fail(&tx, format!("No se pudo extraer Python: {e}"));
+            return fail(&tx, t!("No se pudo extraer Python: %{e}", e = e).to_string());
         }
         let _ = std::fs::remove_file(&tar);
     }
@@ -143,12 +150,12 @@ pub(crate) fn install_worker(
     let _ = tx.send(Msg::Progress(
         2,
         40.0,
-        "Creando el entorno aislado (venv)…".into(),
+        t!("Creando el entorno aislado (venv)…").to_string(),
     ));
     let mut cmd = Command::new(&python);
     cmd.args(["-m", "venv"]).arg(env.join("venv"));
     if let Err(e) = stream(cmd, &cancel, |_| {}) {
-        return fail(&tx, format!("No se pudo crear el venv: {e}"));
+        return fail(&tx, t!("No se pudo crear el venv: %{e}", e = e).to_string());
     }
     let pip = env.join("venv").join("Scripts").join("python.exe");
 
@@ -161,7 +168,7 @@ pub(crate) fn install_worker(
     let _ = tx.send(Msg::Progress(
         3,
         45.0,
-        format!("Instalando {extra} y PyTorch…"),
+        t!("Instalando %{extra} y PyTorch…", extra = extra).to_string(),
     ));
     let mut cmd = Command::new(&pip);
     cmd.args([
@@ -184,14 +191,14 @@ pub(crate) fn install_worker(
         let _ = tx.send(Msg::Progress(3, pct, note));
     });
     if let Err(e) = r {
-        return fail(&tx, format!("pip falló: {e}"));
+        return fail(&tx, t!("pip falló: %{e}", e = e).to_string());
     }
 
     // 4. JSON catalog
     let _ = tx.send(Msg::Progress(
         4,
         90.0,
-        "Cargando el catálogo de modelos…".into(),
+        t!("Cargando el catálogo de modelos…").to_string(),
     ));
     let exe = env.join("venv").join("Scripts").join("audio-separator.exe");
     let mut cmd = Command::new(&exe);
@@ -201,17 +208,17 @@ pub(crate) fn install_worker(
         Ok(o) => {
             let err = String::from_utf8_lossy(&o.stderr);
             let last = err.lines().last().unwrap_or("sin salida");
-            return fail(&tx, format!("El catálogo falló: {last}"));
+            return fail(&tx, t!("El catálogo falló: %{last}", last = last).to_string());
         }
-        Err(e) => return fail(&tx, format!("No se pudo ejecutar audio-separator: {e}")),
+        Err(e) => return fail(&tx, t!("No se pudo ejecutar audio-separator: %{e}", e = e).to_string()),
     };
     let models = parse_catalog(&raw);
     let dir = models_dir;
     if let Err(e) = std::fs::create_dir_all(&dir) {
-        return fail(&tx, format!("No se pudo crear {}: {e}", dir.display()));
+        return fail(&tx, t!("No se pudo crear %{dir}: %{e}", dir = dir.display(), e = e).to_string());
     }
     if let Err(e) = std::fs::write(dir.join("catalog.json"), &raw) {
-        return fail(&tx, format!("No se pudo guardar el catálogo: {e}"));
+        return fail(&tx, t!("No se pudo guardar el catálogo: %{e}", e = e).to_string());
     }
     let info = EnvInfo {
         variant: variant.into(),
@@ -221,10 +228,10 @@ pub(crate) fn install_worker(
     };
     let json = match serde_json::to_vec_pretty(&info) {
         Ok(json) => json,
-        Err(e) => return fail(&tx, format!("No se pudo guardar el entorno: {e}")),
+        Err(e) => return fail(&tx, t!("No se pudo guardar el entorno: %{e}", e = e).to_string()),
     };
     if let Err(e) = std::fs::write(env.join("env.json"), json) {
-        return fail(&tx, format!("No se pudo guardar el entorno: {e}"));
+        return fail(&tx, t!("No se pudo guardar el entorno: %{e}", e = e).to_string());
     }
     let _ = tx.send(Msg::Catalog(models));
     let _ = tx.send(Msg::Installed(info));

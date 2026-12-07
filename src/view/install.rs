@@ -7,15 +7,15 @@ pub(crate) fn settings_panel(s: &State, p: &Pal, win_w: f32) -> El {
             let action = *id;
             let capturing = s.capturing.as_deref() == Some(action);
             let shown = if capturing {
-                "Pulsa una tecla…".to_string()
+                t!("Pulsa una tecla…").to_string()
             } else {
-                s.settings.binding(action)
+                settings::key_label(&s.settings.binding(action))
             };
             row()
                 .w_full()
                 .gap(10.0)
                 .items_center()
-                .child(text(*label).font(type_::LABEL).color(p.text).grow(1.0))
+                .child(text(t!(*label)).font(type_::LABEL).color(p.text).grow(1.0))
                 .child(
                     el().key(format!("bind-{action}"))
                         .role("button")
@@ -41,7 +41,7 @@ pub(crate) fn settings_panel(s: &State, p: &Pal, win_w: f32) -> El {
     el()
         .key("settings-overlay")
         .role("dialog")
-        .label("Atajos de teclado")
+        .label(t!("Ajustes"))
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -55,13 +55,14 @@ pub(crate) fn settings_panel(s: &State, p: &Pal, win_w: f32) -> El {
                 .radius(14.0)
                 .fill(p.card)
                 .border(1.0, p.line)
-                .child(text("Atajos").font(type_::TITLE).color(p.text))
+                .child(text(t!("Ajustes")).font(type_::TITLE).color(p.text))
                 .child(
-                    text("Pulsa un atajo y luego la tecla nueva. Esc cancela. Los atajos no actúan mientras escribes en un campo de texto.")
+                    text(t!("Pulsa un atajo y luego la tecla nueva. Esc cancela. Los atajos no actúan mientras escribes en un campo de texto."))
                         .font(type_::MONO_CAPTION)
                         .color(p.muted)
                         .wrap(),
                 )
+                .child(language_row(s, p))
                 .children(rows)
                 .child(el().h(2.0))
                 .child(
@@ -71,17 +72,52 @@ pub(crate) fn settings_panel(s: &State, p: &Pal, win_w: f32) -> El {
                         .items_center()
                         .child(el().grow(1.0))
                         .child(
-                            outlined(p, "bind-reset", "Restablecer")
+                            outlined(p, "bind-reset", t!("Restablecer"))
                                 .on_press(|s: &mut State| s.settings.reset()),
                         )
                         .child(
-                            primary(p, "settings-close", "Cerrar").on_press(|s: &mut State| {
+                            primary(p, "settings-close", t!("Cerrar")).on_press(|s: &mut State| {
                                 s.show_settings = false;
                                 s.capturing = None;
                             }),
                         ),
                 ),
         )
+}
+
+
+/// "Idioma: Sistema | Español | English", applied and saved on click.
+fn language_row(s: &State, p: &Pal) -> El {
+    let chip = |key: &'static str, label: String, chosen: Option<&'static str>, on: bool| {
+        tag_chip(p, key, &label, on).on_press(move |s: &mut State| {
+            s.settings.lang = chosen.map(str::to_string);
+            s.settings.save();
+            crate::i18n::apply(&s.settings);
+        })
+    };
+    row()
+        .w_full()
+        .gap(6.0)
+        .items_center()
+        .child(text(t!("Idioma")).font(type_::LABEL).color(p.text).grow(1.0))
+        .child(chip(
+            "lang-system",
+            t!("Sistema").to_string(),
+            None,
+            s.settings.lang.is_none(),
+        ))
+        .child(chip(
+            "lang-es",
+            "Español".to_string(),
+            Some("es"),
+            s.settings.lang.as_deref() == Some("es"),
+        ))
+        .child(chip(
+            "lang-en",
+            "English".to_string(),
+            Some("en"),
+            s.settings.lang.as_deref() == Some("en"),
+        ))
 }
 
 pub(crate) fn install_stage(s: &State) -> usize {
@@ -99,7 +135,14 @@ pub(crate) fn install_stage(s: &State) -> usize {
     }
 }
 
-pub(crate) fn install_step(s: &State, p: &Pal, i: usize, title: &str, sub: &str) -> El {
+pub(crate) fn install_step(
+    s: &State,
+    p: &Pal,
+    i: usize,
+    title: impl Into<String>,
+    sub: impl Into<String>,
+) -> El {
+    let (title, sub) = (title.into(), sub.into());
     let stage = install_stage(s);
     let done = stage > i;
     let active = s.stems.busy && stage == i;
@@ -161,7 +204,7 @@ pub(crate) fn install_panel(s: &State, p: &Pal, win_w: f32) -> El {
     let info = install_info(s, p);
     el().key("stems-install-overlay")
         .role("dialog")
-        .label("Configurar motor de separación de stems")
+        .label(t!("Configurar motor de separación de stems"))
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -180,13 +223,13 @@ pub(crate) fn install_panel(s: &State, p: &Pal, win_w: f32) -> El {
                     col()
                         .gap(2.0)
                         .child(
-                            text("StemRuner instalará un Python 3.11 portable y un entorno aislado con python-audio-separator.")
+                            text(t!("StemRuner instalará un Python 3.11 portable y un entorno aislado con python-audio-separator."))
                                 .font(type_::MONO_CAPTION)
                                 .color(p.muted)
                                 .wrap(),
                         )
                         .child(
-                            text("No modifica tu sistema ni requiere abrir una consola.")
+                            text(t!("No modifica tu sistema ni requiere abrir una consola."))
                                 .font(type_::MONO_CAPTION)
                                 .color(p.muted),
                         ),
@@ -201,7 +244,7 @@ pub(crate) fn install_panel(s: &State, p: &Pal, win_w: f32) -> El {
 
 /// Values the install dialog shows, worked out once per frame.
 pub(crate) struct InstallInfo {
-    label: &'static str,
+    label: String,
     color: Color,
     space: String,
     tight: bool,
@@ -214,9 +257,14 @@ pub(crate) fn install_info(s: &State, p: &Pal) -> InstallInfo {
     let ready = s.stems.installed();
     let busy = s.stems.busy;
     let space = if hw.free_gb > 0.0 {
-        format!("~{:.1} GB · {:.1} GB libres", stems::NEEDED_GB, hw.free_gb)
+        t!(
+            "~%{need} GB · %{free} GB libres",
+            need = stems::NEEDED_GB,
+            free = hw.free_gb
+        )
+        .to_string()
     } else {
-        format!("~{:.1} GB · espacio desconocido", stems::NEEDED_GB)
+        t!("~%{need} GB · espacio desconocido", need = stems::NEEDED_GB).to_string()
     };
     let note_color = if s.stems.error.is_some() {
         c("#F87171")
@@ -225,19 +273,20 @@ pub(crate) fn install_info(s: &State, p: &Pal) -> InstallInfo {
     };
     let note = s.stems.error.clone().unwrap_or_else(|| {
         if ready {
-            format!("Entorno listo en {}", s.stems.base.display())
+            t!("Entorno listo en %{path}", path = s.stems.base.display()).to_string()
         } else {
             s.stems.note.clone()
         }
     });
     InstallInfo {
         label: if ready {
-            "Listo"
+            t!("Listo")
         } else if busy {
-            "Instalando"
+            t!("Instalando")
         } else {
-            "Pendiente"
-        },
+            t!("Pendiente")
+        }
+        .to_string(),
         color: if ready {
             p.teal
         } else if busy {
@@ -258,13 +307,13 @@ pub(crate) fn install_header(p: &Pal, info: &InstallInfo) -> El {
         .gap(8.0)
         .items_center()
         .child(
-            text("Configurar motor de separación de stems")
+            text(t!("Configurar motor de separación de stems"))
                 .font(type_::TITLE)
                 .color(p.text),
         )
-        .child(badge("1 sola vez", p.muted))
+        .child(badge(t!("1 sola vez"), p.muted))
         .child(el().grow(1.0))
-        .child(badge(info.label, info.color))
+        .child(badge(info.label.clone(), info.color))
 }
 
 /// Hardware, space and the progress bar of the install.
@@ -280,19 +329,19 @@ pub(crate) fn install_specs(s: &State, p: &Pal, info: &InstallInfo) -> El {
         .fill(p.group)
         .child(spec_row(
             p,
-            "Hardware",
+            t!("Hardware"),
             format!("{} · {}", hw.ram_label(), hw.gpu_label()),
             p.text,
         ))
-        .child(spec_row(p, "Aceleración", hw.accel_label(), p.text))
+        .child(spec_row(p, t!("Aceleración"), hw.accel_label(), p.text))
         .child(spec_row(
             p,
-            "Espacio",
+            t!("Espacio"),
             info.space.clone(),
             if info.tight { amber } else { p.text },
         ))
         .child(
-            text("Aceleración automática solo con DirectML (experimental). ROCm exige un PyTorch ROCm instalado a mano.")
+            text(t!("Aceleración automática solo con DirectML (experimental). ROCm exige un PyTorch ROCm instalado a mano."))
                 .font(type_::MONO_CAPTION)
                 .color(p.subtle)
                 .wrap(),
@@ -327,27 +376,27 @@ pub(crate) fn install_steps(s: &State, p: &Pal) -> El {
         .w_full()
         .gap(8.0)
         .items_center()
-        .child(install_step(s, p, 0, "Python 3.11", "Portable · ~42 MB"))
+        .child(install_step(s, p, 0, "Python 3.11", t!("Portable · ~42 MB")))
         .child(install_step(
             s,
             p,
             1,
-            "venv aislado",
-            "Sin tocar el sistema",
+            t!("venv aislado"),
+            t!("Sin tocar el sistema"),
         ))
         .child(install_step(
             s,
             p,
             2,
             "audio-separator",
-            "Con PyTorch y ONNX",
+            t!("Con PyTorch y ONNX"),
         ))
         .child(install_step(
             s,
             p,
             3,
-            "Catálogo JSON",
-            "Modelos disponibles",
+            t!("Catálogo JSON"),
+            t!("Modelos disponibles"),
         ))
 }
 
@@ -358,10 +407,10 @@ pub(crate) fn install_existing(p: &Pal) -> El {
         .gap(10.0)
         .items_center()
         .child(
-            outlined(p, "stems-existing", "Usar entorno existente…").on_press_tx(
+            outlined(p, "stems-existing", t!("Usar entorno existente…")).on_press_tx(
                 |s: &mut State, tx: &mut Tx| {
                     let options = FileDialogOptions {
-                        title: "Carpeta del venv con audio-separator".into(),
+                        title: t!("Carpeta del venv con audio-separator").to_string(),
                         directory: Some(s.stems.base.clone()),
                         file_name: None,
                         filters: Vec::new(),
@@ -378,13 +427,13 @@ pub(crate) fn install_existing(p: &Pal) -> El {
                             }
                         }
                         Ok(None) => {}
-                        Err(e) => s.stems.error = Some(format!("Diálogo: {e}")),
+                        Err(e) => s.stems.error = Some(t!("Diálogo: %{e}", e = e).to_string()),
                     });
                 },
             ),
         )
         .child(
-            text("¿Ya instalaste audio-separator con ROCm? Elige su venv.")
+            text(t!("¿Ya instalaste audio-separator con ROCm? Elige su venv."))
                 .font(type_::MONO_CAPTION)
                 .color(p.subtle)
                 .grow(1.0)
@@ -399,7 +448,7 @@ pub(crate) fn install_actions(s: &State, p: &Pal) -> El {
     let folder = el()
         .key("stems-folder")
         .role("button")
-        .label("Elegir carpeta de caché…")
+        .label(t!("Elegir carpeta de caché…"))
         .px(12.0)
         .py(8.0)
         .radius(9.0)
@@ -408,7 +457,7 @@ pub(crate) fn install_actions(s: &State, p: &Pal) -> El {
         .hover_fill(p.group)
         .on_press_tx(|s: &mut State, tx: &mut Tx| {
             let options = FileDialogOptions {
-                title: "Carpeta del entorno de separación".into(),
+                title: t!("Carpeta del entorno de separación").to_string(),
                 directory: Some(s.stems.base.clone()),
                 file_name: None,
                 filters: Vec::new(),
@@ -423,26 +472,26 @@ pub(crate) fn install_actions(s: &State, p: &Pal) -> El {
                     s.stems.set_base(path);
                 }
                 Ok(None) => {}
-                Err(e) => s.stems.error = Some(format!("Diálogo: {e}")),
+                Err(e) => s.stems.error = Some(t!("Diálogo: %{e}", e = e).to_string()),
             });
         })
         .child(
-            text("Elegir carpeta de caché…")
+            text(t!("Elegir carpeta de caché…"))
                 .font(type_::BODY)
                 .color(p.text),
         );
     let primary_button = if ready {
-        primary(p, "stems-install-close", "Cerrar").on_press(|s: &mut State| s.stems.close())
+        primary(p, "stems-install-close", t!("Cerrar")).on_press(|s: &mut State| s.stems.close())
     } else if busy {
-        primary(p, "stems-install-busy", "Instalando…").disabled(true)
+        primary(p, "stems-install-busy", t!("Instalando…")).disabled(true)
     } else {
-        primary(p, "stems-install", "Instalar entorno automáticamente")
+        primary(p, "stems-install", t!("Instalar entorno automáticamente"))
             .on_press(|s: &mut State| s.stems.install())
     };
     let secondary = if busy {
-        outlined(p, "stems-install-cancel", "Cancelar").on_press(|s: &mut State| s.stems.cancel())
+        outlined(p, "stems-install-cancel", t!("Cancelar")).on_press(|s: &mut State| s.stems.cancel())
     } else {
-        outlined(p, "stems-install-later", "Ahora no").on_press(|s: &mut State| s.stems.close())
+        outlined(p, "stems-install-later", t!("Ahora no")).on_press(|s: &mut State| s.stems.close())
     };
     row()
         .w_full()
@@ -473,15 +522,15 @@ pub(crate) fn model_load_color(p: &Pal, load: &str) -> Color {
 
 pub(crate) fn model_desc(model: &stems::Model) -> String {
     let what = if model.filename.contains("htdemucs_6s") {
-        "Añade Guitar y Piano separados"
+        t!("Añade Guitar y Piano separados").to_string()
     } else if model.filename.contains("htdemucs") {
-        "Vocals, Drums, Bass, Other"
+        "Vocals, Drums, Bass, Other".to_string()
     } else if model.filename.contains("roformer") {
-        "BS-Roformer · Máxima fidelidad vocal"
+        t!("BS-Roformer · Máxima fidelidad vocal").to_string()
     } else if model.filename.contains("mdx23c") {
-        "MDX23C · Voz e instrumental de alta fidelidad"
+        t!("MDX23C · Voz e instrumental de alta fidelidad").to_string()
     } else {
-        "Vocals + Instrumental limpio y rápido"
+        t!("Vocals + Instrumental limpio y rápido").to_string()
     };
     what.to_string()
 }
@@ -489,7 +538,7 @@ pub(crate) fn model_desc(model: &stems::Model) -> String {
 pub(crate) fn model_row(s: &State, p: &Pal, model: &stems::Model) -> El {
     let on = s.stems.selected.as_deref() == Some(model.filename.as_str());
     let (vram, ram, load) = stems::estimate(&model.filename);
-    let runtime = s.stems.runtime(model);
+    let runtime = s.stems.runtime_label(model);
     let accelerated = s.stems.accelerated(model);
     let tint = if accelerated {
         model_load_color(p, load)
@@ -503,18 +552,18 @@ pub(crate) fn model_row(s: &State, p: &Pal, model: &stems::Model) -> El {
         .first()
         .is_some_and(|m| m.filename == model.filename);
     let label = if first {
-        "Recomendado".to_string()
+        t!("Recomendado").to_string()
     } else if load == "Ajustado" {
-        "Alta carga".to_string()
+        t!("Alta carga").to_string()
     } else {
-        format!("{} stems", model.stems.len())
+        t!("%{n} stems", n = model.stems.len()).to_string()
     };
     let mut badges = row()
         .gap(6.0)
         .items_center()
         .child(badge(&label, if first { p.accent } else { p.muted }));
     if s.stems.gpu().is_some() && !accelerated {
-        badges = badges.child(badge("Solo CPU", p.muted));
+        badges = badges.child(badge(t!("Solo CPU"), p.muted));
     }
     let radio = el()
         .w(15.0)
@@ -572,24 +621,24 @@ pub(crate) fn model_row(s: &State, p: &Pal, model: &stems::Model) -> El {
                         .child(dot(tint))
                         .child(
                             text(if accelerated {
-                                format!("{load} · GPU · {vram:.1} GB VRAM")
+                                t!("%{load} · GPU · %{vram} GB VRAM", load = load, vram = format!("{vram:.1}"))
                             } else {
-                                format!("{load} · {runtime}")
+                                t!("%{load} · %{runtime}", load = load, runtime = runtime)
                             })
                             .font(type_::MONO_CAPTION)
                             .color(tint),
                         )
                         .child(el().grow(1.0))
                         .child(
-                            text(format!("{ram:.1} GB RAM"))
+                            text(t!("%{ram} GB RAM", ram = format!("{ram:.1}")))
                                 .font(type_::MONO_CAPTION)
                                 .color(p.muted),
                         )
                         .child(badge(
                             if cached {
-                                "Descargado"
+                                t!("Descargado")
                             } else {
-                                "Sin descargar"
+                                t!("Sin descargar")
                             },
                             if cached { p.teal } else { p.muted },
                         )),

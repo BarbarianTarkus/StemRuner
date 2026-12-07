@@ -153,11 +153,11 @@ pub fn date_label(at: u64) -> String {
         return String::new();
     }
     match today - when {
-        0 => "Hoy".to_string(),
-        1 => "Ayer".to_string(),
+        0 => t!("Hoy").to_string(),
+        1 => t!("Ayer").to_string(),
         _ => {
             let (_, month, day_of_month) = civil(at / 86_400);
-            format!("{} {}", day_of_month, MONTHS[(month - 1) as usize])
+            format!("{} {}", day_of_month, t!(MONTHS[(month - 1) as usize]))
         }
     }
 }
@@ -184,6 +184,7 @@ mod tests {
 
     #[test]
     fn dates_read_as_today_yesterday_or_a_day() {
+        rust_i18n::set_locale("es");
         assert_eq!(date_label(0), "");
         assert_eq!(date_label(now()), "Hoy");
         assert_eq!(date_label(now() - 86_400), "Ayer");

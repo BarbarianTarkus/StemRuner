@@ -11,7 +11,7 @@ pub const ACTIONS: [(&str, &str, &str); 6] = [
     ("forward", "Avanzar 2 s", "→"),
     ("clear", "Quitar A-B", "Esc"),
     ("metro", "Metrónomo", "M"),
-    ("settings", "Abrir los atajos", "K"),
+    ("settings", "Abrir los ajustes", "K"),
 ];
 
 /// How the waveform is drawn.
@@ -47,6 +47,9 @@ pub struct Settings {
     /// Folder with models the user already downloaded, instead of the managed one.
     #[serde(default)]
     pub stem_models: Option<PathBuf>,
+    /// The interface language; `None` follows the system.
+    #[serde(default)]
+    pub lang: Option<String>,
     /// Where to save; `None` keeps the settings in memory only (headless tests).
     #[serde(skip)]
     path: Option<PathBuf>,
@@ -74,6 +77,16 @@ pub fn key_name(key: &Key) -> Option<String> {
         Key::Escape => "Esc".into(),
         _ => return None,
     })
+}
+
+/// The display name of a saved key name, translated; unknown names pass through.
+pub fn key_label(name: &str) -> String {
+    match name {
+        "Espacio" | "Retroceso" | "Supr" | "Inicio" | "Fin" | "RePág" | "AvPág" => {
+            t!(name).to_string()
+        }
+        _ => name.to_string(),
+    }
 }
 
 fn store() -> Option<PathBuf> {

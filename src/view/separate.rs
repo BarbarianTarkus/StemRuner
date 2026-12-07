@@ -19,7 +19,7 @@ pub(crate) fn separate_panel(s: &State, p: &Pal, win_w: f32, win_h: f32) -> El {
     }
     el().key("stems-separate-overlay")
         .role("dialog")
-        .label("Separar stems")
+        .label(t!("Separar stems"))
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -105,7 +105,7 @@ pub(crate) fn sep_view(s: &State, p: &Pal, win_w: f32, win_h: f32) -> SepView {
         .map(|f| {
             let f = *f;
             let on = s.stems.filter == f;
-            let mut b = tag_chip(p, format!("stem-filter-{}", f.label()), f.label(), on);
+            let mut b = tag_chip(p, format!("stem-filter-{}", f.label()), t!(f.label()), on);
             b = b.on_press(move |s: &mut State| s.stems.filter = f);
             b
         })
@@ -168,7 +168,7 @@ pub(crate) fn sep_view(s: &State, p: &Pal, win_w: f32, win_h: f32) -> SepView {
         0.0
     };
     let progress_note = if s.stems.sep_note.is_empty() {
-        "Listo para empezar.".to_string()
+        t!("Listo para empezar.").to_string()
     } else {
         s.stems.sep_note.clone()
     };
@@ -181,28 +181,34 @@ pub(crate) fn sep_view(s: &State, p: &Pal, win_w: f32, win_h: f32) -> SepView {
         }
     } else if !done && err_note.is_empty() {
         Some(s.stems.estimate(s.duration()).map_or_else(
-            || "Primera vez con este modelo".to_string(),
+            || t!("Primera vez con este modelo").to_string(),
             |e| {
                 let runs = if e.runs == 1 {
-                    "1 ejecución".to_string()
+                    t!("1 ejecución").to_string()
                 } else {
-                    format!("{} ejecuciones", e.runs)
+                    t!("%{n} ejecuciones", n = e.runs).to_string()
                 };
-                format!("≈ {} · {runs}", minutes(e.secs))
+                t!("≈ %{time} · %{runs}", time = minutes(e.secs), runs = runs).to_string()
             },
         ))
     } else {
         None
     };
     let hint = if s.stems.separating {
-        "Puedes cerrar y seguir practicando.".to_string()
+        t!("Puedes cerrar y seguir practicando.").to_string()
     } else if done {
-        format!(
-            "Modelo: {separator} · {} pistas escritas",
-            s.stems.outputs.len()
+        t!(
+            "Modelo: %{model} · %{n} pistas escritas",
+            model = separator,
+            n = s.stems.outputs.len()
         )
+        .to_string()
     } else {
-        format!("Modelo: {separator} · Puedes cerrar y seguir practicando")
+        t!(
+            "Modelo: %{model} · Puedes cerrar y seguir practicando",
+            model = separator
+        )
+        .to_string()
     };
     let env_line = if s.stems.env.is_some() {
         format!(
@@ -212,7 +218,7 @@ pub(crate) fn sep_view(s: &State, p: &Pal, win_w: f32, win_h: f32) -> SepView {
             s.stems.device_label()
         )
     } else {
-        "Entorno aún no instalado".to_string()
+        t!("Entorno aún no instalado").to_string()
     };
     SepView {
         song,
@@ -243,9 +249,9 @@ pub(crate) fn sep_view(s: &State, p: &Pal, win_w: f32, win_h: f32) -> SepView {
 
 pub(crate) fn sep_buttons(s: &State, p: &Pal, done: bool) -> Vec<El> {
     let close_label = if s.stems.separating {
-        "Cancelar"
+        t!("Cancelar")
     } else {
-        "Cerrar"
+        t!("Cerrar")
     };
     let cancel =
         outlined(p, "stems-separate-cancel", close_label).on_press(|s: &mut State| {
@@ -256,9 +262,9 @@ pub(crate) fn sep_buttons(s: &State, p: &Pal, done: bool) -> Vec<El> {
             }
         });
     let open = if s.stems.outputs.is_empty() {
-        outlined(p, "stems-open", "Abrir carpeta de stems").disabled(true)
+        outlined(p, "stems-open", t!("Abrir carpeta de stems")).disabled(true)
     } else {
-        outlined(p, "stems-open", "Abrir carpeta de stems").on_press(|s: &mut State| {
+        outlined(p, "stems-open", t!("Abrir carpeta de stems")).on_press(|s: &mut State| {
             if let Some(path) = s.stems.outputs.first() {
                 crate::reveal(path, false);
             }
@@ -266,11 +272,11 @@ pub(crate) fn sep_buttons(s: &State, p: &Pal, done: bool) -> Vec<El> {
     };
     let can_start = !s.stems.separating && s.song().is_some() && s.stems.model().is_some();
     let start_label = if s.stems.separating {
-        "Separando…"
+        t!("Separando…")
     } else if done {
-        "Separar otra vez"
+        t!("Separar otra vez")
     } else {
-        "Iniciar separación"
+        t!("Iniciar separación")
     };
     let start = if can_start {
         let button = if done {
@@ -289,7 +295,7 @@ pub(crate) fn sep_buttons(s: &State, p: &Pal, done: bool) -> Vec<El> {
     let mut buttons = vec![cancel, open, start];
     if done {
         buttons.push(
-            primary(p, "stems-to-multi", "Ir al multitrack").on_press(|s: &mut State| {
+            primary(p, "stems-to-multi", t!("Ir al multitrack")).on_press(|s: &mut State| {
                 s.set_multi(true);
                 s.stems.close();
             }),
@@ -304,7 +310,7 @@ pub(crate) fn sep_head(p: &Pal, v: &SepView) -> El {
         .gap(8.0)
         .items_center()
         .child(
-            text(format!("Separar Stems · {}", v.song))
+            text(t!("Separar Stems · %{song}", song = v.song))
                 .font(type_::TITLE)
                 .color(p.text)
                 .truncate()
@@ -315,9 +321,9 @@ pub(crate) fn sep_head(p: &Pal, v: &SepView) -> El {
         .child(dot(if v.ready { p.teal } else { p.muted }))
         .child(
             text(if v.ready {
-                "Entorno listo"
+                t!("Entorno listo")
             } else {
-                "Entorno sin instalar"
+                t!("Entorno sin instalar")
             })
             .font(type_::MONO_CAPTION)
             .color(if v.ready { p.teal } else { p.muted }),
@@ -337,22 +343,22 @@ pub(crate) fn sep_models(p: &Pal, v: &SepView) -> El {
                 .gap(8.0)
                 .items_center()
                 .child(
-                    text("MODELOS DISPONIBLES")
+                    text(t!("MODELOS DISPONIBLES"))
                         .font(type_::SECTION)
                         .color(p.muted),
                 )
                 .child(el().grow(1.0))
                 .child(
-                    text(format!("{} de {} descargados", v.have, v.total))
+                    text(t!("%{have} de %{total} descargados", have = v.have, total = v.total))
                         .font(type_::MONO_CAPTION)
                         .color(p.muted)
                         .truncate(),
                 )
                 .child(
-                    flat(p, "stems-models", "Usar modelos descargados…").on_press_tx(
+                    flat(p, "stems-models", t!("Usar modelos descargados…")).on_press_tx(
                         |s: &mut State, tx: &mut Tx| {
                             let options = FileDialogOptions {
-                                title: "Elige un modelo ya descargado".into(),
+                                title: t!("Elige un modelo ya descargado").to_string(),
                                 directory: Some(s.stems.models_dir.clone()),
                                 file_name: None,
                                 filters: vec![(
@@ -374,7 +380,7 @@ pub(crate) fn sep_models(p: &Pal, v: &SepView) -> El {
                                     }
                                 }
                                 Ok(None) => {}
-                                Err(e) => s.stems.error = Some(format!("Diálogo: {e}")),
+                                Err(e) => s.stems.error = Some(t!("Diálogo: %{e}", e = e).to_string()),
                             });
                         },
                     ),
@@ -441,7 +447,7 @@ pub(crate) fn sep_progress(p: &Pal, v: &SepView) -> El {
             row()
                 .w_full()
                 .items_center()
-                .child(text("Progreso").font(type_::LABEL).color(p.muted))
+                .child(text(t!("Progreso")).font(type_::LABEL).color(p.muted))
                 .child(el().grow(1.0))
                 .child(
                     text(format!("{:.0}%", v.pct))
@@ -487,13 +493,13 @@ pub(crate) fn sep_progress(p: &Pal, v: &SepView) -> El {
                         .items_center()
                         .child(dot(p.teal))
                         .child(
-                            text("Separación completada")
+                            text(t!("Separación completada"))
                                 .font(type_::LABEL)
                                 .color(p.teal),
                         ),
                 )
                 .child(
-                    text("Abre el multitrack para practicar cada pista.")
+                    text(t!("Abre el multitrack para practicar cada pista."))
                         .font(type_::MONO_CAPTION)
                         .color(p.muted)
                         .wrap(),
@@ -502,10 +508,10 @@ pub(crate) fn sep_progress(p: &Pal, v: &SepView) -> El {
             Vec::new()
         })
         .child(el().w_full().h(1.0).fill(p.line))
-        .child(text("RECURSOS").font(type_::SECTION).color(p.muted))
+        .child(text(t!("RECURSOS")).font(type_::SECTION).color(p.muted))
         .children(match v.usage {
             None => vec![
-                text("Midiendo…")
+                text(t!("Midiendo…"))
                     .key("usage-wait")
                     .font(type_::MONO_CAPTION)
                     .color(p.subtle),
@@ -547,7 +553,7 @@ pub(crate) fn sep_progress(p: &Pal, v: &SepView) -> El {
                 .w_full()
                 .items_center()
                 .child(
-                    text("PISTAS RESULTANTES")
+                    text(t!("PISTAS RESULTANTES"))
                         .font(type_::SECTION)
                         .color(p.muted),
                 )
@@ -592,14 +598,14 @@ pub(crate) fn song_menu(s: &State, p: &Pal, i: usize) -> El {
         .fill(p.card)
         .border(1.0, p.line)
         .child(
-            menuitem(p, "song-menu-remove", "Eliminar de la biblioteca", true)
+            menuitem(p, "song-menu-remove", t!("Eliminar de la biblioteca"), true)
                 .on_press(move |s: &mut State| s.remove_song(i)),
         )
         .child(
             menuitem(
                 p,
                 "song-menu-reveal",
-                "Abrir canción en el Explorador",
+                t!("Abrir canción en el Explorador"),
                 true,
             )
             .on_press(move |s: &mut State| {
@@ -611,7 +617,7 @@ pub(crate) fn song_menu(s: &State, p: &Pal, i: usize) -> El {
         );
     panel = match stems_dir {
         Some(dir) => panel.child(
-            menuitem(p, "song-menu-stems", "Abrir carpeta de stems", true).on_press(
+            menuitem(p, "song-menu-stems", t!("Abrir carpeta de stems"), true).on_press(
                 move |s: &mut State| {
                     crate::reveal(&dir, false);
                     s.song_menu = None;
@@ -621,7 +627,7 @@ pub(crate) fn song_menu(s: &State, p: &Pal, i: usize) -> El {
         None => panel.child(menuitem(
             p,
             "song-menu-stems",
-            "Abrir carpeta de stems",
+            t!("Abrir carpeta de stems"),
             false,
         )),
     };
