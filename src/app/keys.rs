@@ -60,6 +60,10 @@ pub(crate) fn modal_key(s: &mut State, key: &Key) -> Option<bool> {
         s.show_settings = false;
         return Some(true);
     }
+    if s.sidebar_drawer && *key == Key::Escape {
+        s.sidebar_drawer = false;
+        return Some(true);
+    }
     None
 }
 

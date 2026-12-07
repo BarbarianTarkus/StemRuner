@@ -1,10 +1,15 @@
 use super::*;
 
 /// The tracks area: overview, the lane rows of the current mode, and the transport.
-pub(crate) fn tracks(s: &State, p: &Pal, dark: bool) -> El {
+pub(crate) fn tracks(s: &State, p: &Pal, dark: bool, win_w: f32) -> El {
     let lanes: &[crate::Lane] = if s.multi { &s.lanes } else { &s.chans };
     let prefix = if s.multi { "lane" } else { "chan" };
-    let mut rows = col().w_full().grow(1.0).min_h(0.0);
+    let mut rows = col()
+        .key("tracks-lanes")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default());
     if lanes.is_empty() {
         let note = if s.stems_loading {
             "Cargando stems…"
@@ -29,7 +34,7 @@ pub(crate) fn tracks(s: &State, p: &Pal, dark: bool) -> El {
         if i > 0 {
             rows = rows.child(el().w_full().h(1.0).fill(p.line));
         }
-        rows = rows.child(lane_row(s, p, dark, prefix, i, lane));
+        rows = rows.child(lane_row(s, p, dark, prefix, i, lane, win_w));
     }
     col()
         .key("tracks-card")
@@ -40,7 +45,7 @@ pub(crate) fn tracks(s: &State, p: &Pal, dark: bool) -> El {
         .clip_rounded(10.0)
         .fill(p.panel)
         .border(1.0, p.line)
-        .child(overview(s, p, dark))
+        .child(overview(s, p, dark, win_w))
         .child(el().w_full().h(1.0).fill(p.line))
         .child(rows)
         .child(el().w_full().h(1.0).fill(p.line))
@@ -83,6 +88,7 @@ pub(crate) fn lane_row(
     prefix: &'static str,
     i: usize,
     lane: &crate::Lane,
+    win_w: f32,
 ) -> El {
     let color = lane_color(&lane.name);
     let status_color = if lane.solo {
@@ -93,6 +99,7 @@ pub(crate) fn lane_row(
         p.muted
     };
     let track_w = 64.0;
+    let label_w = if win_w < 1000.0 { 160.0 } else { 210.0 };
     let level_w = track_w * lane.volume;
     let slider = el()
         .key(format!("{prefix}-volume-{i}"))
@@ -138,8 +145,8 @@ pub(crate) fn lane_row(
         .items_center()
         .child(
             col()
-                .w(210.0)
-                .min_w(210.0)
+                .w(label_w)
+                .min_w(label_w)
                 .py(4.0)
                 .px(10.0)
                 .gap(5.0)
@@ -149,7 +156,12 @@ pub(crate) fn lane_row(
                         .gap(6.0)
                         .items_center()
                         .child(dot(color).w(7.0).h(7.0))
-                        .child(text(lane.name.clone()).font(type_::LABEL).color(p.text))
+                        .child(
+                            text(lane.name.clone())
+                                .font(type_::LABEL)
+                                .color(p.text)
+                                .truncate(),
+                        )
                         .child(el().grow(1.0))
                         .child(
                             text(lane_status(lane))

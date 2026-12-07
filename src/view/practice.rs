@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) fn main_col(s: &State, p: &Pal, dark: bool) -> El {
+pub(crate) fn main_col(s: &State, p: &Pal, dark: bool, win_w: f32) -> El {
     let mut root = col().h_full().grow(1.0).min_w(0.0).padding(12.0).gap(10.0);
     if s.clip.is_none() {
         root = root.child(empty(s, p, dark));
@@ -10,8 +10,8 @@ pub(crate) fn main_col(s: &State, p: &Pal, dark: bool) -> El {
         return root;
     }
     root = root
-        .child(header(s, p))
-        .child(tracks(s, p, dark))
+        .child(header(s, p, win_w))
+        .child(tracks(s, p, dark, win_w))
         .child(practice(s, p));
     if !s.status.is_empty() {
         root = root.child(text(s.status.clone()).font(type_::LABEL).color(p.muted));
@@ -96,7 +96,7 @@ pub(crate) fn mode_switch(s: &State, p: &Pal) -> El {
         ))
 }
 
-pub(crate) fn header(s: &State, p: &Pal) -> El {
+pub(crate) fn header(s: &State, p: &Pal, win_w: f32) -> El {
     let title = s
         .song()
         .map_or_else(|| "Sin canción".to_string(), |song| song.name());
@@ -106,8 +106,14 @@ pub(crate) fn header(s: &State, p: &Pal) -> El {
         .gap(10.0)
         .items_center()
         .child(dot(p.teal).w(8.0).h(8.0))
-        .child(text(title).font(type_::TITLE).color(p.text));
-    if let Some(folder) = folder {
+        .child(
+            text(title)
+                .font(type_::TITLE)
+                .color(p.text)
+                .truncate()
+                .max_w((win_w - 560.0).max(120.0)),
+        );
+    if let Some(folder) = folder.filter(|_| win_w >= 1000.0) {
         head = head.child(
             el().px(7.0)
                 .py(2.0)
@@ -513,7 +519,10 @@ pub(crate) fn practice(s: &State, p: &Pal) -> El {
             tag_chip(p, "bpm-auto", &label, on).on_press(|s: &mut State| s.apply_detected_tempo()),
         );
     }
-    row_body = row_body
+    let bottom = row()
+        .w_full()
+        .gap(8.0)
+        .items_center()
         .child(el().grow(1.0))
         .child(text("VELOCIDAD").font(type_::SECTION).color(p.muted))
         .child(group(p, chips))
@@ -538,14 +547,16 @@ pub(crate) fn practice(s: &State, p: &Pal) -> El {
                 .child(text("↺").font(type_::BODY).color(p.muted)),
         )
         .child(stems_button(s, p));
-    row()
+    col()
         .w_full()
         .px(10.0)
         .py(9.0)
+        .gap(8.0)
         .radius(10.0)
         .fill(p.panel)
         .border(1.0, p.line)
         .child(row_body)
+        .child(bottom)
 }
 
 /// The way into phase 2: the install dialog, or the separation picker once ready.

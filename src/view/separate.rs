@@ -1,8 +1,22 @@
 use super::*;
 
-pub(crate) fn separate_panel(s: &State, p: &Pal) -> El {
-    let v = sep_view(s, p);
-    let (cancel, open, start) = sep_buttons(s, p);
+pub(crate) fn separate_panel(s: &State, p: &Pal, win_w: f32, win_h: f32) -> El {
+    let v = sep_view(s, p, win_w, win_h);
+    let buttons = sep_buttons(s, p, v.done);
+    let mut footer = row()
+        .w_full()
+        .gap(10.0)
+        .items_center()
+        .child(
+            text(v.hint.clone())
+                .font(type_::MONO_CAPTION)
+                .color(p.muted)
+                .truncate(),
+        )
+        .child(el().grow(1.0));
+    for button in buttons {
+        footer = footer.child(button);
+    }
     el().key("stems-separate-overlay")
         .role("dialog")
         .label("Separar stems")
@@ -13,7 +27,8 @@ pub(crate) fn separate_panel(s: &State, p: &Pal) -> El {
         .center()
         .child(
             col()
-                .w(860.0)
+                .key("stems-separate-card")
+                .w(v.card_w)
                 .padding(18.0)
                 .gap(12.0)
                 .radius(14.0)
@@ -23,7 +38,8 @@ pub(crate) fn separate_panel(s: &State, p: &Pal) -> El {
                 .child(
                     text(v.env_line.clone())
                         .font(type_::MONO_CAPTION)
-                        .color(p.muted),
+                        .color(p.muted)
+                        .truncate(),
                 )
                 .child(
                     row()
@@ -33,22 +49,7 @@ pub(crate) fn separate_panel(s: &State, p: &Pal) -> El {
                         .child(sep_progress(p, &v)),
                 )
                 .child(el().h(2.0))
-                .child(
-                    row()
-                        .w_full()
-                        .gap(10.0)
-                        .items_center()
-                        .child(
-                            text(v.hint.clone())
-                                .font(type_::MONO_CAPTION)
-                                .color(p.muted)
-                                .truncate(),
-                        )
-                        .child(el().grow(1.0))
-                        .child(cancel)
-                        .child(open)
-                        .child(start),
-                ),
+                .child(footer),
         )
 }
 
@@ -69,10 +70,25 @@ pub(crate) struct SepView {
     err_note: String,
     timing: Option<String>,
     hint: String,
+    done: bool,
+    usage: Option<Usage>,
+    ram_gb: f32,
+    vram_gb: f32,
+    card_w: f32,
+    side_w: f32,
+    list_h: f32,
+    stems_h: f32,
 }
 
-pub(crate) fn sep_view(s: &State, p: &Pal) -> SepView {
+pub(crate) fn sep_view(s: &State, p: &Pal, win_w: f32, win_h: f32) -> SepView {
+    let card_w = (win_w - 48.0).clamp(660.0, 1100.0);
+    let side_w = (card_w * 0.30).clamp(240.0, 320.0);
+    let list_h = (win_h - 360.0).clamp(150.0, 330.0);
+    let stems_h = (win_h - 520.0).clamp(60.0, 160.0);
     let song = s.song().map(library::Song::name).unwrap_or_default();
+    let done = s
+        .song()
+        .is_some_and(|song| !s.stems.separating && s.stems.outputs_for(&song.path));
     let badge_label = s.clip.as_ref().map_or_else(
         || "FLAC".to_string(),
         |clip| format!("{:.1} kHz · FLAC", clip.sample_rate as f32 / 1000.0),
@@ -99,7 +115,19 @@ pub(crate) fn sep_view(s: &State, p: &Pal) -> SepView {
         .model()
         .map(|m| m.filename.clone())
         .unwrap_or_else(|| "—".into());
-    let stems_list: Vec<(String, StemState)> = if s.stems.sep_stems.is_empty() {
+    let stems_list: Vec<(String, StemState)> = if s.stems.separating {
+        s.stems.sep_stems.clone()
+    } else if done {
+        let names: Vec<String> = if s.stems.sep_stems.is_empty() {
+            s.stems.model().map(|m| m.stems.clone()).unwrap_or_default()
+        } else {
+            s.stems.sep_stems.iter().map(|(n, _)| n.clone()).collect()
+        };
+        names
+            .into_iter()
+            .map(|n| (n, StemState::Done))
+            .collect()
+    } else {
         s.stems
             .model()
             .map(|m| {
@@ -109,8 +137,6 @@ pub(crate) fn sep_view(s: &State, p: &Pal) -> SepView {
                     .collect()
             })
             .unwrap_or_default()
-    } else {
-        s.stems.sep_stems.clone()
     };
     let stem_rows: Vec<El> = stems_list
         .iter()
@@ -136,7 +162,7 @@ pub(crate) fn sep_view(s: &State, p: &Pal) -> SepView {
         .collect();
     let progress = if s.stems.separating {
         s.stems.sep_pct
-    } else if !s.stems.outputs.is_empty() {
+    } else if done {
         100.0
     } else {
         0.0
@@ -153,7 +179,7 @@ pub(crate) fn sep_view(s: &State, p: &Pal) -> SepView {
             (Some(t), None) => Some(minutes(t)),
             _ => None,
         }
-    } else if s.stems.outputs.is_empty() && err_note.is_empty() {
+    } else if !done && err_note.is_empty() {
         Some(s.stems.estimate(s.duration()).map_or_else(
             || "Primera vez con este modelo".to_string(),
             |e| {
@@ -170,7 +196,7 @@ pub(crate) fn sep_view(s: &State, p: &Pal) -> SepView {
     };
     let hint = if s.stems.separating {
         "Puedes cerrar y seguir practicando.".to_string()
-    } else if !s.stems.outputs.is_empty() {
+    } else if done {
         format!(
             "Modelo: {separator} · {} pistas escritas",
             s.stems.outputs.len()
@@ -204,17 +230,31 @@ pub(crate) fn sep_view(s: &State, p: &Pal) -> SepView {
         err_note,
         timing,
         hint,
+        done,
+        usage: s.stems.usage,
+        ram_gb: s.stems.hw.ram_gb,
+        vram_gb: s.stems.hw.vram_gb,
+        card_w,
+        side_w,
+        list_h,
+        stems_h,
     }
 }
 
-pub(crate) fn sep_buttons(s: &State, p: &Pal) -> (El, El, El) {
-    let cancel = outlined(p, "stems-separate-cancel", "Cancelar").on_press(|s: &mut State| {
-        if s.stems.separating {
-            s.stems.cancel();
-        } else {
-            s.stems.close();
-        }
-    });
+pub(crate) fn sep_buttons(s: &State, p: &Pal, done: bool) -> Vec<El> {
+    let close_label = if s.stems.separating {
+        "Cancelar"
+    } else {
+        "Cerrar"
+    };
+    let cancel =
+        outlined(p, "stems-separate-cancel", close_label).on_press(|s: &mut State| {
+            if s.stems.separating {
+                s.stems.cancel();
+            } else {
+                s.stems.close();
+            }
+        });
     let open = if s.stems.outputs.is_empty() {
         outlined(p, "stems-open", "Abrir carpeta de stems").disabled(true)
     } else {
@@ -227,21 +267,35 @@ pub(crate) fn sep_buttons(s: &State, p: &Pal) -> (El, El, El) {
     let can_start = !s.stems.separating && s.song().is_some() && s.stems.model().is_some();
     let start_label = if s.stems.separating {
         "Separando…"
-    } else if s.stems.outputs.is_empty() {
-        "Iniciar separación"
-    } else {
+    } else if done {
         "Separar otra vez"
+    } else {
+        "Iniciar separación"
     };
     let start = if can_start {
-        primary(p, "stems-separate-start", start_label).on_press(|s: &mut State| {
+        let button = if done {
+            outlined(p, "stems-separate-start", start_label)
+        } else {
+            primary(p, "stems-separate-start", start_label)
+        };
+        button.on_press(|s: &mut State| {
             if let Some(path) = s.song().map(|song| song.path.clone()) {
                 s.stems.separate(&path, s.duration());
             }
         })
     } else {
-        primary(p, "stems-separate-start", start_label).disabled(true)
+        outlined(p, "stems-separate-start", start_label).disabled(true)
     };
-    (cancel, open, start)
+    let mut buttons = vec![cancel, open, start];
+    if done {
+        buttons.push(
+            primary(p, "stems-to-multi", "Ir al multitrack").on_press(|s: &mut State| {
+                s.set_multi(true);
+                s.stems.close();
+            }),
+        );
+    }
+    buttons
 }
 
 pub(crate) fn sep_head(p: &Pal, v: &SepView) -> El {
@@ -252,7 +306,9 @@ pub(crate) fn sep_head(p: &Pal, v: &SepView) -> El {
         .child(
             text(format!("Separar Stems · {}", v.song))
                 .font(type_::TITLE)
-                .color(p.text),
+                .color(p.text)
+                .truncate()
+                .max_w(v.card_w - 320.0),
         )
         .child(badge(&v.badge_label, p.muted))
         .child(el().grow(1.0))
@@ -272,6 +328,7 @@ pub(crate) fn sep_head(p: &Pal, v: &SepView) -> El {
 pub(crate) fn sep_models(p: &Pal, v: &SepView) -> El {
     col()
         .grow(1.0)
+        .min_w(0.0)
         .min_h(0.0)
         .gap(8.0)
         .child(
@@ -288,7 +345,8 @@ pub(crate) fn sep_models(p: &Pal, v: &SepView) -> El {
                 .child(
                     text(format!("{} de {} descargados", v.have, v.total))
                         .font(type_::MONO_CAPTION)
-                        .color(p.muted),
+                        .color(p.muted)
+                        .truncate(),
                 )
                 .child(
                     flat(p, "stems-models", "Usar modelos descargados…").on_press_tx(
@@ -318,11 +376,6 @@ pub(crate) fn sep_models(p: &Pal, v: &SepView) -> El {
                             });
                         },
                     ),
-                )
-                .child(
-                    text("-l --list_format json")
-                        .font(type_::MONO_CAPTION)
-                        .color(p.subtle),
                 ),
         )
         .child(
@@ -333,19 +386,49 @@ pub(crate) fn sep_models(p: &Pal, v: &SepView) -> El {
         )
         .child(
             col()
+                .key("stems-model-list")
                 .w_full()
+                .min_w(0.0)
                 .min_h(0.0)
-                .max_h(330.0)
+                .max_h(v.list_h)
                 .gap(6.0)
                 .scroll(ScrollSpec::default())
                 .children(v.models.iter().cloned()),
         )
 }
 
+/// One "RECURSOS" line: label, proportional bar and value.
+fn usage_row(p: &Pal, key: &'static str, label: &str, frac: f32, value: String) -> El {
+    row()
+        .key(key)
+        .w_full()
+        .gap(8.0)
+        .items_center()
+        .child(
+            text(label)
+                .font(type_::MONO_CAPTION)
+                .color(p.subtle)
+                .w(38.0),
+        )
+        .child(
+            el()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(progress_bar(p, frac.clamp(0.0, 1.0), 4.0)),
+        )
+        .child(
+            text(value)
+                .font(type_::MONO_CAPTION)
+                .color(p.text)
+                .truncate(),
+        )
+}
+
 /// Right column: progress, error, timing and the resulting stems.
 pub(crate) fn sep_progress(p: &Pal, v: &SepView) -> El {
     col()
-        .w(270.0)
+        .key("stems-progress")
+        .w(v.side_w)
         .min_h(0.0)
         .gap(9.0)
         .padding(12.0)
@@ -387,6 +470,75 @@ pub(crate) fn sep_progress(p: &Pal, v: &SepView) -> El {
                     .color(c("#F87171")),
             ]
         })
+        .children(if v.done {
+            vec![col()
+                .key("stems-done")
+                .w_full()
+                .gap(4.0)
+                .padding(9.0)
+                .radius(8.0)
+                .fill(p.teal.alpha(0.12))
+                .border(1.0, p.teal.alpha(0.45))
+                .child(
+                    row()
+                        .gap(6.0)
+                        .items_center()
+                        .child(dot(p.teal))
+                        .child(
+                            text("Separación completada")
+                                .font(type_::LABEL)
+                                .color(p.teal),
+                        ),
+                )
+                .child(
+                    text("Abre el multitrack para practicar cada pista.")
+                        .font(type_::MONO_CAPTION)
+                        .color(p.muted)
+                        .wrap(),
+                )]
+        } else {
+            Vec::new()
+        })
+        .child(el().w_full().h(1.0).fill(p.line))
+        .child(text("RECURSOS").font(type_::SECTION).color(p.muted))
+        .children(match v.usage {
+            None => vec![
+                text("Midiendo…")
+                    .key("usage-wait")
+                    .font(type_::MONO_CAPTION)
+                    .color(p.subtle),
+            ],
+            Some(u) => vec![
+                usage_row(
+                    p,
+                    "usage-cpu",
+                    "CPU",
+                    u.cpu / 100.0,
+                    format!("{:.0} %", u.cpu),
+                ),
+                usage_row(
+                    p,
+                    "usage-ram",
+                    "RAM",
+                    u.ram / v.ram_gb.max(1.0),
+                    format!("{:.1} / {:.0} GB", u.ram, v.ram_gb),
+                ),
+                usage_row(
+                    p,
+                    "usage-gpu",
+                    "GPU",
+                    u.gpu / 100.0,
+                    format!("{:.0} %", u.gpu),
+                ),
+                usage_row(
+                    p,
+                    "usage-vram",
+                    "VRAM",
+                    u.vram / v.vram_gb.max(1.0),
+                    format!("{:.1} / {:.0} GB", u.vram, v.vram_gb),
+                ),
+            ],
+        })
         .child(el().w_full().h(1.0).fill(p.line))
         .child(
             row()
@@ -404,7 +556,16 @@ pub(crate) fn sep_progress(p: &Pal, v: &SepView) -> El {
                         .color(p.muted),
                 ),
         )
-        .children(v.stem_rows.iter().cloned())
+        .child(
+            col()
+                .key("stems-result-list")
+                .w_full()
+                .min_h(0.0)
+                .max_h(v.stems_h)
+                .gap(6.0)
+                .scroll(ScrollSpec::default())
+                .children(v.stem_rows.iter().cloned()),
+        )
 }
 
 /// Right-click menu on a song row: only the library entry, never the files.

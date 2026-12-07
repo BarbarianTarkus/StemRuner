@@ -71,6 +71,15 @@ impl Stems {
             })
     }
 
+    /// True when the last separation wrote its stems for `input`; false for the
+    /// outputs of a run on another song, so the picker does not show them as done.
+    pub(crate) fn outputs_for(&self, input: &Path) -> bool {
+        let (Some(first), Some(song)) = (self.outputs.first(), input.file_stem()) else {
+            return false;
+        };
+        first.starts_with(self.base.join("stems").join(song))
+    }
+
     /// Stems already separated for `input`, one per lane, in the usual order
     /// (vocals, drums, bass, other, guitar, piano). With several model folders the
     /// most recently written file of each name wins.

@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) fn settings_panel(s: &State, p: &Pal) -> El {
+pub(crate) fn settings_panel(s: &State, p: &Pal, win_w: f32) -> El {
     let rows: Vec<El> = settings::ACTIONS
         .iter()
         .map(|(id, label, _)| {
@@ -49,7 +49,7 @@ pub(crate) fn settings_panel(s: &State, p: &Pal) -> El {
         .center()
         .child(
             col()
-                .w(430.0)
+                .w((win_w - 48.0).clamp(360.0, 430.0))
                 .padding(18.0)
                 .gap(10.0)
                 .radius(14.0)
@@ -59,7 +59,8 @@ pub(crate) fn settings_panel(s: &State, p: &Pal) -> El {
                 .child(
                     text("Pulsa un atajo y luego la tecla nueva. Esc cancela. Los atajos no actúan mientras escribes en un campo de texto.")
                         .font(type_::MONO_CAPTION)
-                        .color(p.muted),
+                        .color(p.muted)
+                        .wrap(),
                 )
                 .children(rows)
                 .child(el().h(2.0))
@@ -156,7 +157,7 @@ pub(crate) fn install_step(s: &State, p: &Pal, i: usize, title: &str, sub: &str)
         )
 }
 
-pub(crate) fn install_panel(s: &State, p: &Pal) -> El {
+pub(crate) fn install_panel(s: &State, p: &Pal, win_w: f32) -> El {
     let info = install_info(s, p);
     el().key("stems-install-overlay")
         .role("dialog")
@@ -168,7 +169,7 @@ pub(crate) fn install_panel(s: &State, p: &Pal) -> El {
         .center()
         .child(
             col()
-                .w(720.0)
+                .w((win_w - 48.0).clamp(560.0, 720.0))
                 .padding(18.0)
                 .gap(12.0)
                 .radius(14.0)
@@ -181,7 +182,8 @@ pub(crate) fn install_panel(s: &State, p: &Pal) -> El {
                         .child(
                             text("StemRuner instalará un Python 3.11 portable y un entorno aislado con python-audio-separator.")
                                 .font(type_::MONO_CAPTION)
-                                .color(p.muted),
+                                .color(p.muted)
+                                .wrap(),
                         )
                         .child(
                             text("No modifica tu sistema ni requiere abrir una consola.")
@@ -292,7 +294,8 @@ pub(crate) fn install_specs(s: &State, p: &Pal, info: &InstallInfo) -> El {
         .child(
             text("Aceleración automática solo con DirectML (experimental). ROCm exige un PyTorch ROCm instalado a mano.")
                 .font(type_::MONO_CAPTION)
-                .color(p.subtle),
+                .color(p.subtle)
+                .wrap(),
         )
         .child(
             row()

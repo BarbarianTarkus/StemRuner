@@ -1,7 +1,7 @@
 use super::*;
 
 /// The overview: channel layout on the left, the whole song with its fragments and zoom.
-pub(crate) fn overview(s: &State, p: &Pal, dark: bool) -> El {
+pub(crate) fn overview(s: &State, p: &Pal, dark: bool, win_w: f32) -> El {
     let (start, span) = s.view_range();
     let frags = overview_frags(s, dark);
     row()
@@ -10,7 +10,7 @@ pub(crate) fn overview(s: &State, p: &Pal, dark: bool) -> El {
         .py(7.0)
         .gap(10.0)
         .items_start()
-        .child(overview_gutter(s, p))
+        .child(overview_gutter(s, p, win_w))
         .child(
             col()
                 .grow(1.0)
@@ -21,7 +21,7 @@ pub(crate) fn overview(s: &State, p: &Pal, dark: bool) -> El {
                         .w_full()
                         .gap(12.0)
                         .items_center()
-                        .child(overview_legend(p, &frags))
+                        .child(overview_legend(p, &frags, win_w))
                         .child(el().grow(1.0))
                         .child(overview_zoom(s, p)),
                 )
@@ -44,10 +44,11 @@ pub(crate) fn overview_frags(s: &State, dark: bool) -> Vec<(f64, f64, Color, Str
 }
 
 /// Left column: layout switch and waveform mode, or the clear-mute/solo action in multitrack.
-pub(crate) fn overview_gutter(s: &State, p: &Pal) -> El {
+pub(crate) fn overview_gutter(s: &State, p: &Pal, win_w: f32) -> El {
+    let width = if win_w < 1000.0 { 160.0 } else { 180.0 };
     let mut gutter = col()
-        .w(180.0)
-        .min_w(180.0)
+        .w(width)
+        .min_w(width)
         .py(1.0)
         .gap(6.0)
         .child(text("CANALES · AUDIO").font(type_::SECTION).color(p.muted));
@@ -125,16 +126,27 @@ fn wave_switch(s: &State, p: &Pal) -> El {
         .child(group)
 }
 
-pub(crate) fn overview_legend(p: &Pal, frags: &[(f64, f64, Color, String)]) -> El {
+pub(crate) fn overview_legend(
+    p: &Pal,
+    frags: &[(f64, f64, Color, String)],
+    win_w: f32,
+) -> El {
+    let take = if win_w < 1100.0 { 3 } else { 6 };
     let legend: Vec<El> = frags
         .iter()
-        .take(6)
+        .take(take)
         .map(|(_, _, color, name)| {
             row()
                 .gap(4.0)
                 .items_center()
                 .child(dot(*color).w(6.0).h(6.0))
-                .child(text(name.clone()).font(type_::MONO_CAPTION).color(p.muted))
+                .child(
+                    text(name.clone())
+                        .font(type_::MONO_CAPTION)
+                        .color(p.muted)
+                        .truncate()
+                        .max_w(110.0),
+                )
         })
         .collect();
     let mut legend_row = row().gap(10.0).items_center().children(legend);

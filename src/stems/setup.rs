@@ -198,6 +198,7 @@ impl Stems {
         if self.installed() {
             self.show_separate = true;
             self.show_install = false;
+            self.start_usage();
             if self.env.as_ref().is_some_and(|e| e.variant == "existing") {
                 self.probe();
             }
@@ -210,6 +211,7 @@ impl Stems {
     pub(crate) fn close(&mut self) {
         self.show_install = false;
         self.show_separate = false;
+        self.stop_usage();
     }
 
     pub(crate) fn device_key(&self) -> &'static str {

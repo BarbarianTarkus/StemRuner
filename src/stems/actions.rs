@@ -68,6 +68,7 @@ impl Stems {
             .collect();
         self.separating = true;
         self.error = None;
+        self.start_usage();
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
         self.cancel = Arc::new(AtomicBool::new(false));
@@ -88,8 +89,36 @@ impl Stems {
         });
     }
 
+    /// Start sampling the machine while the picker is open.
+    pub(crate) fn start_usage(&mut self) {
+        if self.usage_rx.is_some() {
+            return;
+        }
+        let (rx, stop) = usage::start();
+        self.usage_rx = Some(rx);
+        self.usage_stop = Some(stop);
+    }
+
+    pub(crate) fn stop_usage(&mut self) {
+        if let Some(stop) = self.usage_stop.take() {
+            stop.store(true, Ordering::Relaxed);
+        }
+        self.usage_rx = None;
+        self.usage = None;
+    }
+
     /// Drain worker messages; true when the UI has something new to draw.
     pub(crate) fn poll(&mut self, tx: &mut Tx) -> bool {
+        if let Some(rx) = &self.usage_rx {
+            let mut latest = None;
+            while let Ok(sample) = rx.try_recv() {
+                latest = Some(sample);
+            }
+            if latest.is_some() {
+                self.usage = latest;
+            }
+            tx.wake_after(Duration::from_millis(250));
+        }
         let Some(rx) = &self.rx else { return false };
         let msgs: Vec<Msg> = rx.try_iter().collect();
         if msgs.is_empty() {

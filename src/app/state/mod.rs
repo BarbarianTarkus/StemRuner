@@ -98,6 +98,8 @@ pub(crate) struct State {
     pub layout_51: bool,
     /// The right sidebar, its tab, and the rows marked for bulk actions.
     pub sidebar_open: bool,
+    /// The narrow-window sidebar shown over the content instead of beside it.
+    pub sidebar_drawer: bool,
     pub side_tab: SideTab,
     pub song_sel: Vec<usize>,
     pub frag_sel: Vec<usize>,
@@ -226,6 +228,7 @@ impl State {
             engine_chan_mix: false,
             layout_51: false,
             sidebar_open: true,
+            sidebar_drawer: false,
             side_tab: SideTab::Songs,
             song_sel: Vec::new(),
             frag_sel: Vec::new(),

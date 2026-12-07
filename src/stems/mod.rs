@@ -157,6 +157,10 @@ pub struct Stems {
     sep_audio: f64,
     sep_model: String,
     sep_device: String,
+    /// Last live sample of CPU/GPU/RAM/VRAM, while the picker samples.
+    pub usage: Option<Usage>,
+    usage_rx: Option<Receiver<Usage>>,
+    usage_stop: Option<Arc<AtomicBool>>,
 }
 
 /// One finished separation: enough to know how many wall seconds each audio
@@ -226,6 +230,9 @@ impl Default for Stems {
             sep_audio: 0.0,
             sep_model: String::new(),
             sep_device: String::new(),
+            usage: None,
+            usage_rx: None,
+            usage_stop: None,
         };
         s.refresh();
         s
@@ -246,8 +253,10 @@ mod install;
 mod models;
 mod separate;
 mod setup;
+mod usage;
 
 pub(crate) use catalog::*;
+pub(crate) use usage::Usage;
 pub(crate) use hardware::*;
 pub(crate) use install::*;
 pub(crate) use separate::*;
@@ -570,6 +579,19 @@ mod tests {
             "median pace is 1x: {}",
             e.secs
         );
+    }
+
+    #[test]
+    fn outputs_belong_to_the_song_that_was_separated() {
+        let mut s = Stems::default();
+        s.base = PathBuf::from("C:\\base");
+        let here = PathBuf::from("C:\\base\\stems\\Song A\\model\\Vocals.flac");
+        assert!(!s.outputs_for(Path::new("C:\\Songs\\Song A.flac")));
+        s.outputs = vec![here];
+        assert!(s.outputs_for(Path::new("C:\\Songs\\Song A.flac")));
+        assert!(!s.outputs_for(Path::new("C:\\Songs\\Song B.flac")));
+        s.outputs = vec![PathBuf::from("C:\\base\\stems\\Song A2\\m\\Vocals.flac")];
+        assert!(!s.outputs_for(Path::new("C:\\Songs\\Song A.flac")));
     }
 
     #[test]

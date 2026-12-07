@@ -1,10 +1,28 @@
 use super::*;
 
 /// The right sidebar: two tabs of lists, or the thin rail while collapsed.
-pub(crate) fn sidebar(s: &State, p: &Pal, dark: bool) -> El {
-    if !s.sidebar_open {
-        return rail(s, p);
+pub(crate) fn sidebar(s: &State, p: &Pal, dark: bool, win_w: f32) -> El {
+    if win_w < 980.0 || !s.sidebar_open {
+        return rail(s, p, win_w < 980.0);
     }
+    panel(s, p, dark, (win_w * 0.27).clamp(240.0, 300.0), false)
+}
+
+/// The sidebar over the content when it cannot sit beside it.
+pub(crate) fn sidebar_drawer(s: &State, p: &Pal, dark: bool, win_w: f32) -> El {
+    let width = (win_w * 0.27).clamp(240.0, 300.0);
+    row()
+        .key("sidebar-drawer")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(Color::BLACK.alpha(0.45))
+        .on_press(|s: &mut State| s.sidebar_drawer = false)
+        .justify_end()
+        .child(panel(s, p, dark, width, true))
+}
+
+fn panel(s: &State, p: &Pal, dark: bool, width: f32, drawer: bool) -> El {
     let songs = s.lib.songs.len();
     let frags = s.song().map_or(0, |song| song.fragments.len());
     let tab = |which: SideTab, label: String, on: bool| -> El {
@@ -38,8 +56,15 @@ pub(crate) fn sidebar(s: &State, p: &Pal, dark: bool) -> El {
         .gap(4.0)
         .items_center()
         .child(
-            icon(p, "sidebar-close", "⟩", "Plegar la barra lateral")
-                .on_press(|s: &mut State| s.sidebar_open = false),
+            icon(p, "sidebar-close", "⟩", "Plegar la barra lateral").on_press(
+                move |s: &mut State| {
+                    if drawer {
+                        s.sidebar_drawer = false;
+                    } else {
+                        s.sidebar_open = false;
+                    }
+                },
+            ),
         )
         .child(tab(
             SideTab::Songs,
@@ -57,7 +82,8 @@ pub(crate) fn sidebar(s: &State, p: &Pal, dark: bool) -> El {
         SideTab::Fragments => fragments_tab(s, p, dark),
     };
     col()
-        .w(280.0)
+        .key("sidebar-panel")
+        .w(width)
         .h_full()
         .fill(p.panel)
         .child(head)
@@ -84,6 +110,9 @@ pub(crate) fn sidebar(s: &State, p: &Pal, dark: bool) -> El {
                 .on_press(|s: &mut State| {
                     s.show_settings = !s.show_settings;
                     s.capturing = None;
+                    if s.show_settings {
+                        s.sidebar_drawer = false;
+                    }
                 })
                 .child(text("Atajos…").font(type_::LABEL).color(p.text))
                 .child(el().grow(1.0))
@@ -92,7 +121,7 @@ pub(crate) fn sidebar(s: &State, p: &Pal, dark: bool) -> El {
 }
 
 /// What the sidebar leaves behind when collapsed: reopen and a tab per list.
-pub(crate) fn rail(s: &State, p: &Pal) -> El {
+pub(crate) fn rail(s: &State, p: &Pal, narrow: bool) -> El {
     let button = |key: &'static str, glyph: &'static str, label: &'static str, which: SideTab| {
         let on = s.side_tab == which;
         el().key(key)
@@ -110,7 +139,11 @@ pub(crate) fn rail(s: &State, p: &Pal) -> El {
             .hover_fill(p.group)
             .on_press(move |s: &mut State| {
                 s.side_tab = which;
-                s.sidebar_open = true;
+                if narrow {
+                    s.sidebar_drawer = true;
+                } else {
+                    s.sidebar_open = true;
+                }
             })
             .child(
                 text(glyph)
@@ -126,8 +159,15 @@ pub(crate) fn rail(s: &State, p: &Pal) -> El {
         .gap(6.0)
         .fill(p.panel)
         .child(
-            icon(p, "sidebar-open", "⟨", "Abrir la barra lateral")
-                .on_press(|s: &mut State| s.sidebar_open = true),
+            icon(p, "sidebar-open", "⟨", "Abrir la barra lateral").on_press(
+                move |s: &mut State| {
+                    if narrow {
+                        s.sidebar_drawer = true;
+                    } else {
+                        s.sidebar_open = true;
+                    }
+                },
+            ),
         )
         .child(button("rail-songs", "♪", "Canciones", SideTab::Songs))
         .child(button(

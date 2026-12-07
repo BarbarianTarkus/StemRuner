@@ -5,6 +5,10 @@ use rune::{Env, Runtime};
 use std::sync::Arc;
 
 fn demo_rt() -> Runtime<State> {
+    demo_rt_sized(1040.0, 700.0)
+}
+
+fn demo_rt_sized(w: f32, h: f32) -> Runtime<State> {
     // in-memory library: headless tests never touch the user's file
     let mut state = State {
         lib: library::Library::default(),
@@ -15,7 +19,7 @@ fn demo_rt() -> Runtime<State> {
     Runtime::new(
         state,
         view::view,
-        (1040.0, 700.0),
+        (w, h),
         Env {
             system_dark: true,
             scale: 2.0,

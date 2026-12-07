@@ -11,7 +11,7 @@ use rune::{
 use crate::SideTab;
 use crate::library;
 use crate::settings;
-use crate::stems::{self, StemFilter, StemState};
+use crate::stems::{self, StemFilter, StemState, Usage};
 use crate::{Filter, State};
 
 /// The mock's palette: near-black panels, one blue action colour, teal for the loop.
@@ -68,6 +68,7 @@ fn pal(dark: bool) -> Pal {
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let dark = cx.system_dark();
+    let (win_w, win_h) = cx.window_size();
     let p = pal(dark);
     let mut root = row()
         .w_full()
@@ -76,16 +77,19 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .accepts_extensions(&["mp3", "flac", "wav"])
         .on_drop_hover(|s: &mut State, over, _| s.drop_hot = over)
         .on_drop_files(|s: &mut State, files, _| s.add_paths(files.to_vec()))
-        .child(main_col(s, &p, dark))
-        .child(sidebar(s, &p, dark));
+        .child(main_col(s, &p, dark, win_w))
+        .child(sidebar(s, &p, dark, win_w));
+    if s.sidebar_drawer && win_w < 980.0 {
+        root = root.child(sidebar_drawer(s, &p, dark, win_w));
+    }
     if s.show_settings {
-        root = root.child(settings_panel(s, &p));
+        root = root.child(settings_panel(s, &p, win_w));
     }
     if s.stems.show_install {
-        root = root.child(install_panel(s, &p));
+        root = root.child(install_panel(s, &p, win_w));
     }
     if s.stems.show_separate {
-        root = root.child(separate_panel(s, &p));
+        root = root.child(separate_panel(s, &p, win_w, win_h));
     }
     if let Some(i) = s.song_menu.filter(|&i| i < s.lib.songs.len()) {
         root = root.child(song_menu(s, &p, i));
