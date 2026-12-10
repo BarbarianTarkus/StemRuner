@@ -130,6 +130,12 @@ pub(crate) struct State {
     /// Height and spot when the current drag started.
     pub video_h0: f32,
     pub video_pos0: (f32, f32),
+    /// Size of the floating window: width and total height.
+    pub video_size: (f32, f32),
+    pub video_size0: (f32, f32),
+    /// The floating window fills the workbench, or only shows its title bar.
+    pub video_max: bool,
+    pub video_min: bool,
 }
 
 /// Which songs the sidebar lists, and in what order.
@@ -300,6 +306,10 @@ impl State {
             video_hover: false,
             video_h0: 196.0,
             video_pos0: (320.0, 96.0),
+            video_size: (448.0, 282.0),
+            video_size0: (448.0, 282.0),
+            video_max: false,
+            video_min: false,
         };
         s.gap = s.settings.gap;
         s
@@ -320,6 +330,8 @@ impl Lane {
         }
     }
 }
+
+pub(crate) use video::VideoDrag;
 
 mod fragments;
 mod metro;

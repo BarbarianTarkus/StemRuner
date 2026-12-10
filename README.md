@@ -24,8 +24,10 @@ stems con python-audio-separator) aún no está.
   Windows, y si no hay vídeo disponible se descarga solo el audio.
 - **Vídeo**: si la canción trae imágenes, el botón **Vídeo** de la cabecera abre un panel 16:9 sobre
   las pistas (arrastra el tirador de debajo para cambiar su altura). Al pasar el ratón por encima
-  aparecen **Desacoplar**, que lo lleva a una ventana flotante que puedes mover, y la ✕ para
-  ocultarlo. El vídeo sigue al audio: play, pausa, salto, velocidad y bucle A-B.
+  aparecen **Desacoplar**, que lo lleva a una ventana flotante, y la ✕ para ocultarlo. Esa
+  ventana se mueve por su barra, se redimensiona por la esquina, se **minimiza** a la barra y se
+  **maximiza** sobre el taller; **Acoplar** la devuelve a su sitio. El vídeo sigue al audio: play,
+  pausa, salto, velocidad y bucle A-B.
 - **Arrastra archivos** mp3/flac/wav/m4a/mp4/mov desde el Explorador a cualquier punto de la ventana: la ventana
   se ilumina y, al soltar, se añaden a la biblioteca y se carga el último.
 - **Buscar o filtrar…** busca por título o artista; los chips ordenan o filtran: **Todas**,

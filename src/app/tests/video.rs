@@ -81,3 +81,35 @@ fn closing_the_panel_keeps_the_pictures_for_reopening() {
     rt.frame(0.016);
     assert!(rt.find("video-panel").is_some());
 }
+
+#[test]
+fn the_floating_window_minimizes_to_its_bar_and_maximizes_to_fill() {
+    let mut rt = video_rt();
+    rt.frame(0.0);
+    rt.state.set_video_float(true);
+    rt.frame(0.016);
+    assert!(rt.find("video-float").is_some());
+    assert!(rt.find("video-float-grip").is_some(), "the corner resizes it");
+
+    rt.state.set_video_min(true);
+    rt.frame(0.016);
+    assert!(rt.state.video_min);
+    assert!(rt.find("video-float").is_some(), "the title bar stays reachable");
+    assert!(
+        rt.find("video-float-grip").is_none(),
+        "a minimized window cannot be resized"
+    );
+
+    rt.state.set_video_min(false);
+    rt.state.set_video_max(true);
+    rt.frame(0.016);
+    assert!(rt.state.video_max && !rt.state.video_min);
+    assert!(
+        rt.find("video-float-grip").is_none(),
+        "a maximized window is not resized by hand"
+    );
+    assert!(
+        rt.find("video-min").is_some(),
+        "and the bar still offers minimize and restore"
+    );
+}

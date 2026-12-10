@@ -13,7 +13,7 @@ use crate::SideTab;
 use crate::library;
 use crate::settings;
 use crate::stems::{self, StemFilter, StemState, Usage};
-use crate::{Filter, SettingsTab, State};
+use crate::{Filter, SettingsTab, State, VideoDrag};
 
 /// The mock's palette: near-black panels, one blue action colour, teal for the loop.
 #[derive(Clone, Copy)]

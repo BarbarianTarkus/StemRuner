@@ -2,6 +2,17 @@
 
 use super::*;
 
+/// Which grabbed part of the floating video a drag moves.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VideoDrag {
+    /// The splitter under the docked panel.
+    Height,
+    /// The floating window's title bar.
+    Move,
+    /// The floating window's bottom-right corner.
+    Size,
+}
+
 impl State {
     /// Opens the pictures of the selected song, or leaves the panel closed when it has none.
     pub(crate) fn load_video(&mut self) {
@@ -46,20 +57,44 @@ impl State {
         let Some(player) = self.video.clone() else { return };
         self.video_float = on;
         self.video_hover = false;
+        self.video_max = false;
+        self.video_min = false;
         // the player keeps running across the move; only its element changes place
         player.seek(self.playhead);
     }
 
-    /// The panels' handles: the splitter under the docked video and the float's title bar.
-    /// Travel is measured from the press, so a drag back returns to the starting size and spot.
-    pub(crate) fn drag_video(&mut self, d: &mut rune::Drag, splitter: bool) {
+    /// Maximize fills the workbench; minimize keeps only the floating title bar.
+    pub(crate) fn set_video_max(&mut self, on: bool) {
+        if on {
+            self.video_min = false;
+        }
+        self.video_max = on;
+    }
+
+    pub(crate) fn set_video_min(&mut self, on: bool) {
+        if on {
+            self.video_max = false;
+        }
+        self.video_min = on;
+    }
+
+    /// The panels' handles: the splitter under the docked video, the float's title bar and its
+    /// corner grip. Travel is measured from the press, so a drag back returns to the start.
+    pub(crate) fn drag_video(&mut self, d: &mut rune::Drag, handle: VideoDrag) {
         match d.phase {
             rune::Phase::Down => {
                 self.video_h0 = self.video_h;
                 self.video_pos0 = self.video_pos;
+                self.video_size0 = self.video_size;
             }
-            rune::Phase::Move if splitter => {
+            rune::Phase::Move if handle == VideoDrag::Height => {
                 self.video_h = (self.video_h0 + d.dy).clamp(120.0, 340.0);
+            }
+            // a maximized or minimized window keeps its frame until it is restored
+            rune::Phase::Move if self.video_max || self.video_min => {}
+            rune::Phase::Move if handle == VideoDrag::Size => {
+                self.video_size.0 = (self.video_size0.0 + d.dx).max(240.0);
+                self.video_size.1 = (self.video_size0.1 + d.dy).max(150.0);
             }
             rune::Phase::Move => {
                 self.video_pos.0 = (self.video_pos0.0 + d.dx).max(8.0);
