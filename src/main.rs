@@ -12,6 +12,7 @@ mod audio;
 mod i18n;
 mod library;
 mod metronome;
+mod session;
 mod settings;
 mod stems;
 mod tempo;
@@ -29,6 +30,7 @@ use rune::{App, AppSpec};
 fn init() -> State {
     let mut s = State::load();
     i18n::apply(&s.settings);
+    s.restore_session();
     if let Some(dir) = &s.settings.stem_models {
         s.stems.set_models_dir(dir.clone());
     }
@@ -88,4 +90,6 @@ fn stem_app() -> App<State> {
         ..AppSpec::new("StemRuner", (1040.0, 700.0), init, view::view)
     })
     .on_key_capture(on_key_capture)
+    // the last state must survive the close button and a Windows shutdown
+    .on_quit(|s, _| s.save_session())
 }

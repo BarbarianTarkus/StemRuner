@@ -336,6 +336,7 @@ pub(crate) use video::VideoDrag;
 mod fragments;
 mod metro;
 mod mix;
+mod session;
 mod songs;
 mod transport;
 mod video;

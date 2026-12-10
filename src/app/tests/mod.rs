@@ -95,6 +95,7 @@ mod fragments;
 mod installer;
 mod keys;
 mod mixing;
+mod session;
 mod songs;
 mod ytdlp;
 mod video;

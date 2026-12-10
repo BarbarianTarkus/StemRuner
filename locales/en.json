@@ -153,6 +153,7 @@
   "Izq. trasero (Ls)": "Rear left (Ls)",
   "Izquierdo (L)": "Left (L)",
   "La separación terminó sin escribir pistas.": "Separation finished without writing tracks.",
+  "La última canción ya no está en el disco: %{path}": "The last song is no longer on disk: %{path}",
   "Limpiar": "Clear",
   "Limpiar S/M": "Clear S/M",
   "Limpiar seleccion": "Clear selection",
