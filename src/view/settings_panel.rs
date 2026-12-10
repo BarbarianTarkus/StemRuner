@@ -263,6 +263,7 @@ fn ytdlp_tab(s: &State, p: &Pal) -> El {
         .map(|exe| exe.display().to_string())
         .unwrap_or_default();
     let dir = s.ytdlp.dir.display().to_string();
+    let has_ffmpeg = s.ytdlp.ffmpeg.is_some();
     col()
         .w_full()
         .gap(8.0)
@@ -298,7 +299,56 @@ fn ytdlp_tab(s: &State, p: &Pal) -> El {
                 .color(p.muted)
                 .wrap(),
         )
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .items_center()
+                .child(dot(if has_ffmpeg { p.teal } else { p.subtle }))
+                .child(
+                    text(match &s.ytdlp.ffmpeg_version {
+                        Some(version) => format!("ffmpeg {version}"),
+                        None => t!("ffmpeg no está en el PATH.").to_string(),
+                    })
+                    .key("ytdlp-ffmpeg")
+                    .font(p.t(type_::MONO_CAPTION))
+                    .color(p.muted)
+                    .truncate(),
+                )
+                .child(el().grow(1.0)),
+        )
         .child(el().w_full().h(1.0).fill(p.line))
+        .child(
+            text(t!("Descargar"))
+                .font(p.t(type_::SECTION))
+                .color(p.muted),
+        )
+        .child({
+            let video_on = s.settings.download_video;
+            let mut video = tag_chip(p, "ytdlp-mode-video", t!("Vídeo MP4"), video_on);
+            if has_ffmpeg {
+                video = video.on_press(|s: &mut State| {
+                    s.settings.download_video = true;
+                    s.settings.save();
+                });
+            } else {
+                video = video.disabled(true);
+            }
+            row()
+                .w_full()
+                .gap(6.0)
+                .items_center()
+                .child(
+                    tag_chip(p, "ytdlp-mode-audio", t!("Solo audio"), !video_on).on_press(
+                        |s: &mut State| {
+                            s.settings.download_video = false;
+                            s.settings.save();
+                        },
+                    ),
+                )
+                .child(video)
+                .child(el().grow(1.0))
+        })
         .child(
             text(t!("Carpeta de descargas"))
                 .font(p.t(type_::SECTION))
@@ -350,9 +400,20 @@ fn ytdlp_tab(s: &State, p: &Pal) -> El {
                 .child(el().grow(1.0)),
         )
         .child(
-            text(t!("Solo se guardan m4a, mp3 y flac; las URLs que solo ofrezcan opus o webm no se pueden reproducir."))
+            text(t!("Vídeo en MP4: H.264 o, si no hay, AV1/VP9; sin el códec de Windows el panel puede quedar en negro."))
                 .font(p.t(type_::MONO_CAPTION))
                 .color(p.muted)
                 .wrap(),
         )
+        .children(if has_ffmpeg {
+            Vec::new()
+        } else {
+            vec![
+                text(t!("El vídeo necesita ffmpeg en el PATH; instálalo y vuelve a comprobarlo."))
+                    .key("ytdlp-no-ffmpeg")
+                    .font(p.t(type_::MONO_CAPTION))
+                    .color(p.muted)
+                    .wrap(),
+            ]
+        })
 }

@@ -59,6 +59,9 @@ pub struct Settings {
     /// Where yt-dlp saves songs; `None` uses the default folder.
     #[serde(default)]
     pub downloads: Option<PathBuf>,
+    /// Download the video too (MP4) instead of audio only.
+    #[serde(default)]
+    pub download_video: bool,
     /// How large the whole interface is drawn, as a multiplier.
     #[serde(default = "one")]
     pub ui_scale: f32,
@@ -119,6 +122,7 @@ impl Default for Settings {
             stem_models: None,
             lang: None,
             downloads: None,
+            download_video: false,
             ui_scale: 1.0,
             text_scale: None,
             path: None,

@@ -3,6 +3,8 @@ use super::*;
 /// The download dialog: a URL, the detected yt-dlp and its progress.
 pub(crate) fn download_panel(s: &State, p: &Pal, win_w: f32, win_h: f32) -> El {
     let found = s.ytdlp.exe.is_some();
+    let video = s.settings.download_video;
+    let has_ffmpeg = s.ytdlp.ffmpeg.is_some();
     let status = if s.ytdlp.finding {
         t!("Comprobando yt-dlp…").to_string()
     } else if let Some(version) = &s.ytdlp.version {
@@ -10,9 +12,12 @@ pub(crate) fn download_panel(s: &State, p: &Pal, win_w: f32, win_h: f32) -> El {
     } else {
         t!("yt-dlp no está en el PATH.").to_string()
     };
-    let mut start = primary(p, "ytdlp-start", t!("Descargar"))
-        .on_press(|s: &mut State| s.ytdlp.start());
-    if !found || s.ytdlp.finding || s.ytdlp.busy {
+    let can_start =
+        found && !s.ytdlp.finding && !s.ytdlp.busy && !(video && !has_ffmpeg);
+    let mut start = primary(p, "ytdlp-start", t!("Descargar"));
+    if can_start {
+        start = start.on_press(|s: &mut State| s.ytdlp.start(s.settings.download_video));
+    } else {
         start = start.disabled(true);
     }
     let mut actions = row().gap(8.0).items_center();
@@ -117,6 +122,46 @@ pub(crate) fn download_panel(s: &State, p: &Pal, win_w: f32, win_h: f32) -> El {
                         .placeholder("https://…", p.muted)
                         .on_edit(|s: &mut State| &mut s.ytdlp.url),
                 )
+                .child({
+                    let mut video_chip = tag_chip(p, "ytdlp-panel-video", t!("Vídeo MP4"), video);
+                    if has_ffmpeg {
+                        video_chip = video_chip.on_press(|s: &mut State| {
+                            s.settings.download_video = true;
+                            s.settings.save();
+                        });
+                    } else {
+                        video_chip = video_chip.disabled(true);
+                    }
+                    row()
+                        .w_full()
+                        .gap(6.0)
+                        .items_center()
+                        .child(
+                            text(t!("Descargar"))
+                                .font(p.t(type_::LABEL))
+                                .color(p.text),
+                        )
+                        .child(
+                            tag_chip(p, "ytdlp-panel-audio", t!("Solo audio"), !video).on_press(
+                                |s: &mut State| {
+                                    s.settings.download_video = false;
+                                    s.settings.save();
+                                },
+                            ),
+                        )
+                        .child(video_chip)
+                        .child(el().grow(1.0))
+                })
+                .child(
+                    text(if video {
+                        t!("Se descargará vídeo y audio en MP4.")
+                    } else {
+                        t!("Se descargará solo audio (m4a, mp3 o flac).")
+                    })
+                    .font(p.t(type_::MONO_CAPTION))
+                    .color(p.subtle)
+                    .truncate(),
+                )
                 .child(
                     text(t!("Se guarda en %{dir}", dir = s.ytdlp.dir.display()))
                         .font(p.t(type_::MONO_CAPTION))
@@ -133,6 +178,17 @@ pub(crate) fn download_panel(s: &State, p: &Pal, win_w: f32, win_h: f32) -> El {
                             .color(p.muted)
                             .wrap(),
                     ]
+                })
+                .children(if video && !has_ffmpeg {
+                    vec![
+                        text(t!("El vídeo necesita ffmpeg en el PATH; instálalo y vuelve a comprobarlo."))
+                            .key("ytdlp-no-ffmpeg-panel")
+                            .font(p.t(type_::MONO_CAPTION))
+                            .color(c("#F87171"))
+                            .wrap(),
+                    ]
+                } else {
+                    Vec::new()
                 })
                 .child(progress)
                 .children(s.ytdlp.error.as_ref().map_or_else(Vec::new, |error| {

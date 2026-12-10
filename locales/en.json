@@ -291,7 +291,6 @@
   "Carpeta de descargas": "Download folder",
   "Cambiar…": "Change…",
   "Abrir la carpeta": "Open the folder",
-  "Solo se guardan m4a, mp3 y flac; las URLs que solo ofrezcan opus o webm no se pueden reproducir.": "Only m4a, mp3 and flac are saved; URLs that only offer opus or webm cannot be played.",
   "Obteniendo información…": "Getting info…",
   "Descargando…": "Downloading…",
   "Procesando el audio…": "Processing the audio…",
@@ -301,5 +300,14 @@
   "No hay archivos nuevos en la carpeta de descargas.": "No new files in the download folder.",
   "No se pudo ejecutar yt-dlp: %{e}": "Could not run yt-dlp: %{e}",
   "yt-dlp terminó con %{status}": "yt-dlp exited with %{status}",
-  "Una URL por descarga.": "One URL per download."
+  "Una URL por descarga.": "One URL per download.",
+  "Solo audio": "Audio only",
+  "Vídeo MP4": "MP4 video",
+  "ffmpeg no está en el PATH.": "ffmpeg is not in PATH.",
+  "Vídeo MP4 necesita ffmpeg en el PATH; instálalo y vuelve a comprobarlo.": "MP4 video needs ffmpeg in PATH; install it and check again.",
+  "Mezclando vídeo y audio…": "Merging video and audio…",
+  "Vídeo en MP4: H.264 o, si no hay, AV1/VP9; sin el códec de Windows el panel puede quedar en negro.": "Video in MP4: H.264 or, if missing, AV1/VP9; without the Windows codec the panel may stay black.",
+  "El vídeo necesita ffmpeg en el PATH; instálalo y vuelve a comprobarlo.": "Video needs ffmpeg in PATH; install it and check again.",
+  "Se descargará vídeo y audio en MP4.": "Video and audio will be downloaded as MP4.",
+  "Se descargará solo audio (m4a, mp3 o flac).": "Only audio will be downloaded (m4a, mp3 or flac)."
 }

@@ -16,6 +16,15 @@ fn settings_tabs_switch_between_shortcuts_interface_and_ytdlp() {
     assert_eq!(rt.state.settings_tab, SettingsTab::Ytdlp);
     assert!(rt.find("ytdlp-check").is_some());
     assert!(rt.find("bind-play").is_none(), "the shortcuts are gone");
+    rt.state.ytdlp.ffmpeg = Some(PathBuf::from("ffmpeg"));
+    rt.state.ytdlp.ffmpeg_version = Some("7.1.1".into());
+    rt.invalidate();
+    rt.frame(0.016);
+    click(&mut rt, "ytdlp-mode-video");
+    assert!(
+        rt.state.settings.download_video,
+        "the settings tab stores the video mode"
+    );
     click(&mut rt, "settings-tab-keys");
     assert!(rt.find("bind-play").is_some(), "the shortcuts are back");
     click(&mut rt, "settings-tab-interface");
@@ -62,6 +71,52 @@ fn an_invalid_url_is_rejected_before_running_ytdlp() {
     );
     assert!(!rt.state.ytdlp.busy, "nothing was started");
     assert!(rt.state.ytdlp.done.is_none());
+}
+
+#[test]
+fn the_panel_stores_the_video_choice_and_disables_it_without_ffmpeg() {
+    let mut rt = demo_rt();
+    rt.state.ytdlp.open = true;
+    rt.state.ytdlp.exe = Some(PathBuf::from("yt-dlp"));
+    rt.state.ytdlp.version = Some("2026.01.01".into());
+    rt.state.ytdlp.ffmpeg = Some(PathBuf::from("ffmpeg"));
+    rt.state.ytdlp.ffmpeg_version = Some("7.1.1".into());
+    rt.state.ytdlp.url = rune::TextEdit::new("https://example.com/song");
+    rt.frame(0.0);
+    click(&mut rt, "ytdlp-panel-video");
+    assert!(rt.state.settings.download_video, "the chip stores the choice");
+    click(&mut rt, "ytdlp-panel-audio");
+    assert!(!rt.state.settings.download_video);
+    // Without ffmpeg the video chip is disabled and cannot turn the mode on.
+    rt.state.ytdlp.ffmpeg = None;
+    rt.state.ytdlp.ffmpeg_version = None;
+    rt.invalidate();
+    rt.frame(0.016);
+    assert!(rt.find("ytdlp-no-ffmpeg-panel").is_none());
+    click(&mut rt, "ytdlp-panel-video");
+    assert!(!rt.state.settings.download_video, "disabled without ffmpeg");
+    assert!(
+        rt.find("ytdlp-no-ffmpeg-panel").is_none(),
+        "the warning only shows with video selected"
+    );
+}
+
+#[test]
+fn video_without_ffmpeg_disables_the_download_button() {
+    let mut rt = demo_rt();
+    rt.state.ytdlp.open = true;
+    rt.state.ytdlp.exe = Some(PathBuf::from("yt-dlp"));
+    rt.state.ytdlp.version = Some("2026.01.01".into());
+    rt.state.settings.download_video = true;
+    rt.state.ytdlp.url = rune::TextEdit::new("https://example.com/song");
+    rt.frame(0.0);
+    assert!(rt.find("ytdlp-no-ffmpeg-panel").is_some());
+    let (x, y) = rt.find("ytdlp-start").expect("the button is drawn");
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.016);
+    assert!(!rt.state.ytdlp.busy, "a disabled button starts nothing");
+    assert!(rt.state.ytdlp.error.is_none());
 }
 
 #[test]

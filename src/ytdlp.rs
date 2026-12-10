@@ -14,7 +14,7 @@ use rune::TextEdit;
 use crate::stems::{CANCELLED, hidden};
 
 /// The extensions a downloaded song can have and the player can decode.
-pub const SONG_EXTENSIONS: [&str; 4] = ["m4a", "mp3", "flac", "wav"];
+pub const SONG_EXTENSIONS: [&str; 7] = ["m4a", "mp3", "flac", "wav", "mp4", "m4v", "mov"];
 
 /// Where downloads go when the user has not picked another folder.
 pub fn default_dir() -> PathBuf {
@@ -56,6 +56,9 @@ pub fn songs_in(dir: &Path) -> Vec<PathBuf> {
 pub struct YtDlp {
     pub exe: Option<PathBuf>,
     pub version: Option<String>,
+    /// ffmpeg, needed only to merge video and audio.
+    pub ffmpeg: Option<PathBuf>,
+    pub ffmpeg_version: Option<String>,
     pub finding: bool,
     /// Where the songs land, from the settings or the default folder.
     pub dir: PathBuf,
@@ -73,8 +76,14 @@ pub struct YtDlp {
     cancel: Arc<AtomicBool>,
 }
 
+/// What the background check found in PATH.
+pub(crate) struct Tools {
+    pub ytdlp: Option<(PathBuf, String)>,
+    pub ffmpeg: Option<(PathBuf, String)>,
+}
+
 pub(crate) enum Msg {
-    Found(Option<(PathBuf, String)>),
+    Found(Tools),
     Progress(f32, String),
     Done(Vec<PathBuf>),
     Fail(String),
@@ -85,6 +94,8 @@ impl Default for YtDlp {
         Self {
             exe: None,
             version: None,
+            ffmpeg: None,
+            ffmpeg_version: None,
             finding: false,
             dir: default_dir(),
             open: false,
@@ -115,8 +126,8 @@ impl YtDlp {
         self.rx = Some(rx);
     }
 
-    /// Starts the download of the URL in the panel.
-    pub fn start(&mut self) {
+    /// Starts the download of the URL in the panel; video needs ffmpeg.
+    pub fn start(&mut self, video: bool) {
         let url = self.url.text.trim().to_string();
         if self.busy || self.finding {
             return;
@@ -128,6 +139,18 @@ impl YtDlp {
         let Some(exe) = self.exe.clone() else {
             self.error = Some(t!("yt-dlp no está en el PATH.").to_string());
             return;
+        };
+        let ffmpeg = if video {
+            let Some(ffmpeg) = self.ffmpeg.clone() else {
+                self.error = Some(
+                    t!("Vídeo MP4 necesita ffmpeg en el PATH; instálalo y vuelve a comprobarlo.")
+                        .to_string(),
+                );
+                return;
+            };
+            Some(ffmpeg)
+        } else {
+            None
         };
         let dir = self.dir.clone();
         if let Err(e) = std::fs::create_dir_all(&dir) {
@@ -148,7 +171,7 @@ impl YtDlp {
         self.error = None;
         let cancel = self.cancel.clone();
         let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || download_worker(exe, url, dir, tx, cancel));
+        std::thread::spawn(move || download_worker(exe, url, dir, video, ffmpeg, tx, cancel));
         self.rx = Some(rx);
     }
 
@@ -172,10 +195,12 @@ impl YtDlp {
         let mut dirty = false;
         loop {
             match rx.try_recv() {
-                Ok(Msg::Found(found)) => {
+                Ok(Msg::Found(tools)) => {
                     self.finding = false;
-                    self.exe = found.as_ref().map(|(exe, _)| exe.clone());
-                    self.version = found.map(|(_, version)| version);
+                    self.exe = tools.ytdlp.as_ref().map(|(exe, _)| exe.clone());
+                    self.version = tools.ytdlp.map(|(_, version)| version);
+                    self.ffmpeg = tools.ffmpeg.as_ref().map(|(exe, _)| exe.clone());
+                    self.ffmpeg_version = tools.ffmpeg.map(|(_, version)| version);
                     dirty = true;
                 }
                 Ok(Msg::Progress(pct, note)) => {
@@ -216,27 +241,45 @@ impl YtDlp {
     }
 }
 
-/// Runs `yt-dlp --version` and resolves the executable in PATH.
-fn find() -> Option<(PathBuf, String)> {
-    let mut version = Command::new("yt-dlp");
-    version.arg("--version");
-    let out = hidden(&mut version).output().ok()?;
+/// Runs `yt-dlp --version` and `ffmpeg -version`, and resolves them in PATH.
+fn find() -> Tools {
+    Tools {
+        ytdlp: tool("yt-dlp", "--version"),
+        ffmpeg: tool("ffmpeg", "-version").map(|(exe, line)| {
+            let version = line
+                .strip_prefix("ffmpeg version ")
+                .unwrap_or(line.as_str())
+                .split_whitespace()
+                .next()
+                .unwrap_or(line.as_str())
+                .to_string();
+            (exe, version)
+        }),
+    }
+}
+
+/// The executable's path and the first line of its output.
+fn tool(name: &str, arg: &str) -> Option<(PathBuf, String)> {
+    let mut cmd = Command::new(name);
+    cmd.arg(arg);
+    let out = hidden(&mut cmd).output().ok()?;
     if !out.status.success() {
         return None;
     }
-    let version = String::from_utf8_lossy(&out.stdout)
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let version = stdout
         .lines()
         .map(str::trim)
         .find(|line| !line.is_empty())?
         .to_string();
-    let exe = where_exe().unwrap_or_else(|| PathBuf::from("yt-dlp"));
+    let exe = where_tool(name).unwrap_or_else(|| PathBuf::from(name));
     Some((exe, version))
 }
 
-/// The path `where.exe` reports for yt-dlp, for the settings to show.
-fn where_exe() -> Option<PathBuf> {
+/// The path `where.exe` reports for a tool, for the settings to show.
+fn where_tool(name: &str) -> Option<PathBuf> {
     let mut cmd = Command::new("where.exe");
-    cmd.arg("yt-dlp");
+    cmd.arg(name);
     let out = hidden(&mut cmd).output().ok()?;
     if !out.status.success() {
         return None;
@@ -249,19 +292,35 @@ fn where_exe() -> Option<PathBuf> {
     Some(PathBuf::from(path))
 }
 
-/// The download command: the best audio the player can decode, no conversion.
-fn command(exe: &Path, url: &str, dir: &Path) -> Command {
+/// The download command: audio, or an MP4 video merged with its audio.
+fn command(
+    exe: &Path,
+    url: &str,
+    dir: &Path,
+    video: bool,
+    ffmpeg: Option<&Path>,
+) -> Command {
     let mut cmd = Command::new(exe);
-    // shortcut: audio only, so no ffmpeg is needed. Video (bv*+ba/b plus
-    // --merge-output-format mp4) needs ffmpeg to merge the streams.
     cmd.arg("--no-playlist")
         .arg("--playlist-items")
         .arg("1")
         .arg("--newline")
-        .arg("--no-mtime")
-        .arg("-f")
-        .arg("bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio[ext=flac]")
-        .arg("-P")
+        .arg("--no-mtime");
+    if video {
+        // H.264/AAC first (the panel plays it everywhere); then the best MP4
+        // (AV1/VP9) and, if the URL has no video, the audio alone.
+        cmd.arg("-f")
+            .arg("bv*[vcodec^=avc1][ext=mp4]+ba[acodec^=mp4a]/bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bestaudio[ext=m4a]/bestaudio[ext=mp3]")
+            .arg("--merge-output-format")
+            .arg("mp4");
+        if let Some(dir) = ffmpeg.and_then(Path::parent) {
+            cmd.arg("--ffmpeg-location").arg(dir);
+        }
+    } else {
+        cmd.arg("-f")
+            .arg("bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio[ext=flac]");
+    }
+    cmd.arg("-P")
         .arg(dir)
         .arg("-o")
         .arg("%(title).120B [%(id)s].%(ext)s")
@@ -274,6 +333,8 @@ fn download_worker(
     exe: PathBuf,
     url: String,
     dir: PathBuf,
+    video: bool,
+    ffmpeg: Option<PathBuf>,
     tx: Sender<Msg>,
     cancel: Arc<AtomicBool>,
 ) {
@@ -282,11 +343,18 @@ fn download_worker(
         0.0,
         t!("Obteniendo información…").to_string(),
     ));
-    let mut cmd = command(&exe, &url, &dir);
+    let mut cmd = command(&exe, &url, &dir, video, ffmpeg.as_deref());
+    let merge_note = if video {
+        t!("Mezclando vídeo y audio…").to_string()
+    } else {
+        t!("Procesando el audio…").to_string()
+    };
     let result = run(&mut cmd, &cancel, |line| {
         if let Some(pct) = crate::stems::percent(line) {
             let _ = tx.send(Msg::Progress(pct / 100.0, t!("Descargando…").to_string()));
-        } else if line.starts_with("[ExtractAudio]") || line.starts_with("[Merger]") {
+        } else if line.starts_with("[Merger]") {
+            let _ = tx.send(Msg::Progress(0.99, merge_note.clone()));
+        } else if line.starts_with("[ExtractAudio]") {
             let _ = tx.send(Msg::Progress(0.99, t!("Procesando el audio…").to_string()));
         }
     });
@@ -409,21 +477,26 @@ mod tests {
         assert_eq!(crate::stems::percent("[youtube] Extracting URL"), None);
     }
 
+    fn args_of(cmd: &Command) -> Vec<String> {
+        cmd.get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect()
+    }
+
     #[test]
-    fn the_command_asks_for_one_song_without_converting() {
+    fn the_audio_command_asks_for_one_song_without_converting() {
         let cmd = command(
             Path::new("yt-dlp.exe"),
             "https://example.com/song",
             Path::new("C:\\Music"),
+            false,
+            None,
         );
-        let args: Vec<String> = cmd
-            .get_args()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect();
+        let args = args_of(&cmd);
         assert!(args.contains(&"--no-playlist".into()));
         assert!(args.contains(&"--playlist-items".into()));
         assert!(args.join(" ").contains("bestaudio[ext=m4a]"));
-        assert!(!args.join(" ").contains("--extract-audio"));
+        assert!(!args.join(" ").contains("--merge-output-format"));
         assert_eq!(
             args.last().map(String::as_str),
             Some("https://example.com/song")
@@ -433,17 +506,56 @@ mod tests {
     }
 
     #[test]
+    fn the_video_command_prefers_h264_and_merges_into_mp4() {
+        let cmd = command(
+            Path::new("yt-dlp.exe"),
+            "https://example.com/song",
+            Path::new("C:\\Music"),
+            true,
+            Some(Path::new("C:\\ffmpeg\\bin\\ffmpeg.exe")),
+        );
+        let args = args_of(&cmd);
+        let line = args.join(" ");
+        assert!(line.contains("bv*[vcodec^=avc1][ext=mp4]+ba[acodec^=mp4a]"));
+        assert!(line.contains("--merge-output-format mp4"));
+        assert!(line.contains("--ffmpeg-location C:\\ffmpeg\\bin"));
+        assert!(line.contains("bestaudio[ext=m4a]"), "falls back to audio");
+        assert_eq!(
+            args.last().map(String::as_str),
+            Some("https://example.com/song")
+        );
+    }
+
+    #[test]
+    fn video_without_ffmpeg_is_refused_before_spawning() {
+        let mut y = YtDlp {
+            exe: Some(PathBuf::from("missing-yt-dlp")),
+            url: TextEdit::new("https://example.com/song"),
+            ..YtDlp::default()
+        };
+        y.start(true);
+        assert!(!y.busy);
+        assert!(
+            y.error
+                .as_deref()
+                .is_some_and(|e| e.contains("ffmpeg")),
+            "{:?}",
+            y.error
+        );
+    }
+
+    #[test]
     fn only_song_files_are_counted() {
         let dir = std::env::temp_dir().join(format!("stemruner-ytdlp-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        for name in ["a.m4a", "b.MP3", "c.flac", "d.wav"] {
+        for name in ["a.m4a", "b.MP3", "c.flac", "d.wav", "e.mp4", "f.MOV"] {
             std::fs::write(dir.join(name), b"x").unwrap();
         }
-        for name in ["e.part", "f.webm", "g.txt"] {
+        for name in ["g.part", "h.webm", "i.txt"] {
             std::fs::write(dir.join(name), b"x").unwrap();
         }
-        assert_eq!(songs_in(&dir).len(), 4);
+        assert_eq!(songs_in(&dir).len(), 6);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -454,7 +566,7 @@ mod tests {
             url: TextEdit::new("https://example.com/song"),
             ..YtDlp::default()
         };
-        y.start();
+        y.start(false);
         assert!(y.busy);
         y.cancel();
         // the fake executable never runs; poll just must not panic

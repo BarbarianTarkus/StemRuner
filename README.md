@@ -16,10 +16,12 @@ stems con python-audio-separator) aún no está.
   artista/carpeta, la duración, cuántos fragmentos tiene y cuándo se añadió.
 - **Descargar con yt-dlp…**: pega la URL de una canción o de un vídeo y descárgala sin salir de la
   app. Necesita **yt-dlp** en el `PATH`; el panel muestra la versión detectada o te lleva a
-  **Ajustes → YT-DLP** para comprobarla. Guarda el mejor audio original que la app sabe
-  reproducir (**m4a**, **mp3** o **flac**, sin convertir, sin ffmpeg) en `Descargas\StemRuner`
-  (se puede cambiar en esa pestaña) y lo añade a la biblioteca al terminar. Solo una URL por
-  descarga; las URLs que solo ofrezcan opus/webm se rechazan porque symphonia no las decodifica.
+  **Ajustes → YT-DLP** para comprobarla. Elige **Solo audio** (**m4a**, **mp3** o **flac**, sin
+  convertir ni ffmpeg) o **Vídeo MP4** (vídeo+audio; necesita **ffmpeg** en el `PATH`); la
+  elección se recuerda. Guarda en `Descargas\StemRuner` (se puede cambiar en esa pestaña) y lo
+  añade a la biblioteca al terminar. Solo una URL por descarga. El vídeo prefiere H.264/AAC
+  (hasta 1080p); si la URL solo ofrece AV1/VP9, el panel puede no pintarlo sin el códec de
+  Windows, y si no hay vídeo disponible se descarga solo el audio.
 - **Vídeo**: si la canción trae imágenes, el botón **Vídeo** de la cabecera abre un panel 16:9 sobre
   las pistas (arrastra el tirador de debajo para cambiar su altura). Al pasar el ratón por encima
   aparecen **Desacoplar**, que lo lleva a una ventana flotante que puedes mover, y la ✕ para
