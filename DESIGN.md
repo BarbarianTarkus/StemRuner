@@ -135,8 +135,8 @@ layout switch or lane reset, fragment legend, zoom, navigation strip, timestamp 
 then the lane rows (one waveform per file channel in Normal, one per stem in Multitrack),
 then the transport bar. Vertical rhythm uses an 8 px base with half- and three-quarter
 steps: row gaps of 8, list gaps of 3, workbench gaps of 10, main padding of 12, sidebar
-padding of 12. The settings dialog is a 680 px centered card over a scrim: a fixed header, a 150 px
-tab rail on the left, a scrolling body with captioned sections, and a fixed footer.
+padding of 12. The settings dialog is a 780 × 610 px card over a 70% scrim: a 48 px header,
+a 186 px tab rail on the left, a scrolling body of captioned cards, and a 56 px footer.
 
 ```yaml
 spacing:
@@ -148,8 +148,9 @@ spacing:
   sidebar-width: 280px
   sidebar-rail: 44px
   lane-height: 56px
-  dialog-width: 680px
-  dialog-nav: 150px
+  dialog-width: 780px
+  dialog-height: 610px
+  dialog-nav: 186px
 ```
 
 ## Elevation & Depth
@@ -239,12 +240,14 @@ explicit `-dark` variants, and anything else swaps `.light.` → `.dark.` per Co
   6 × 16 px handles on the first lane), and a 2 px white playhead. The three views are
   `Detalle` (default: true asymmetric min/max envelope), `RMS` (peak halo at 30% alpha with
   a solid RMS core) and `Picos` (mirrored absolute peaks, single flat column).
-- **Dialog** — settings overlay: 55% black scrim, centered 680 px card, 14 px radius,
-  `card` fill, 1 px `card-border`. Fixed header (title + close), 150 px tab rail with
-  active pills, scrolling body of captioned sections whose rows pair a label and an
-  optional hint with a control on the right (binding chip, "Pulsa una tecla…" while
-  capturing, with a per-row reset only when changed), footer right-aligned
-  "Restablecer" (shortcuts) + active "Cerrar".
+- **Dialog** — settings overlay: 70% black scrim, centered 780 × 610 px card, 12 px
+  radius, `bg` fill, 1 px bright border. The 48 px header pairs a gear with "Ajustes"
+  and a close icon; the 186 px rail lists icon + label tabs, the active one tinted
+  `primary` at 15% with a 40% border. The scrolling body holds captioned cards: a
+  10.5 px uppercase tracking caption over a `card` panel whose rows (12 px label, 11.5 px
+  hint, right control) are split by 1 px hairlines. Controls are pill groups on a
+  `deep` bezel, keycap buttons, a blue switch, and bordered `card` buttons. The 56 px
+  footer right-aligns "Restablecer" (shortcuts only) and the filled "Cerrar".
 
 ```yaml
 components:
