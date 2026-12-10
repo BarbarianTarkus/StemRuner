@@ -119,16 +119,42 @@ fn enter_activates_the_control_that_was_clicked() {
 }
 
 #[test]
-fn space_only_drives_the_multitrack() {
-    let mut rt = demo_rt();
+fn space_pauses_in_every_view() {
+    let mut rt = demo_app_rt();
     rt.frame(0.0);
     rt.state.playing = true;
-    press(&mut rt, " ", rune::Mods::default());
-    assert!(rt.state.playing, "space leaves the normal view alone");
+    key(&mut rt, Key::Text(" ".into()));
+    assert!(!rt.state.playing, "space pauses the single song");
     rt.state.multi = true;
     rt.state.lanes = vec![Lane::full("Vocals".into(), audio::Clip::synthetic(0.2))];
-    press(&mut rt, " ", rune::Mods::default());
+    rt.state.playing = true;
+    key(&mut rt, Key::Text(" ".into()));
     assert!(!rt.state.playing, "space pauses the multitrack");
+}
+
+#[test]
+fn space_is_recorded_while_its_row_has_focus() {
+    let mut rt = demo_app_rt();
+    rt.frame(0.0);
+    let mut ctrl = rune::Mods::default();
+    ctrl.ctrl = true;
+    press(&mut rt, "k", ctrl);
+    rt.frame(0.4);
+    click(&mut rt, "bind-metro");
+    assert_eq!(rt.state.capturing.as_deref(), Some("metro"));
+    key(&mut rt, Key::Text(" ".into()));
+    assert_eq!(rt.state.settings.binding("metro"), "Espacio");
+    assert!(rt.state.capturing.is_none(), "the shortcut was recorded");
+}
+
+#[test]
+fn space_stops_transporting_once_play_answers_to_another_key() {
+    let mut rt = demo_app_rt();
+    rt.frame(0.0);
+    rt.state.settings.set("play", "P");
+    rt.state.playing = true;
+    key(&mut rt, Key::Text(" ".into()));
+    assert!(rt.state.playing, "space leaves the rebuilt play key alone");
 }
 
 #[test]

@@ -8,15 +8,19 @@ pub(crate) fn on_key(s: &mut State, event: &KeyEvent, _tx: &mut Tx) -> bool {
     handle_key(s, &event.key, &event.mods)
 }
 
-/// Space is the transport even when a control has focus: Rune gives every key to the focused
-/// control first, so `on_key` never sees it after a click on the sidebar or a track.
+/// The transport wins over a focused control: Rune gives every key to the focused control
+/// first, so `on_key` never sees it after a click on a button, the sidebar or a track.
 pub(crate) fn on_key_capture(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if !matches!(&event.key, Key::Text(t) if t == " ") || tx.text_focused() {
+    if tx.text_focused() {
         return false;
     }
-    // Modals and a shortcut being recorded keep every key.
-    if s.capturing.is_some()
-        || s.show_settings
+    // A shortcut being recorded takes every key: the focused row would otherwise press itself.
+    if s.capturing.is_some() {
+        handle_key(s, &event.key, &event.mods);
+        return true;
+    }
+    // Modals and the song menu keep every key.
+    if s.show_settings
         || s.ytdlp.open
         || s.stems.show_install
         || s.stems.show_separate
@@ -24,9 +28,10 @@ pub(crate) fn on_key_capture(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bo
     {
         return false;
     }
-    if s.multi_active() {
-        s.play_pause();
+    if settings::key_name(&event.key).as_deref() != Some(s.settings.binding("play").as_str()) {
+        return false;
     }
+    s.play_pause();
     true
 }
 
@@ -159,12 +164,7 @@ pub(crate) fn run_action(s: &mut State, name: &str) -> bool {
         .map(|(id, _, _)| *id)
         .find(|id| s.settings.binding(id).eq_ignore_ascii_case(name));
     match action {
-        Some("play") => {
-            // space is the multitrack's transport: the normal view plays from its button
-            if s.multi_active() {
-                s.play_pause();
-            }
-        }
+        Some("play") => s.play_pause(),
         Some("back") => s.seek(s.playhead - 2.0),
         Some("forward") => s.seek(s.playhead + 2.0),
         Some("clear") => {
