@@ -43,11 +43,12 @@ git ls-remote https://github.com/anomalyco/rune refs/heads/dev
 ```
 
 2. Replace the old rev in **every** line of `Cargo.toml`: the `rune`
-   dependency and all `[patch.crates-io]` entries. As of ed225203 the nine
-   patches are: `wgpu-hal`, `naga`, `winit`, `sctk-adwaita`, `parley_engine`,
-   `accesskit_windows`, `accesskit_atspi_common`, `accesskit_unix`,
-   `accesskit_macos`. Check the upstream `Cargo.toml` `[patch.crates-io]` list
-   for additions/removals; cargo does not inherit patches from dependencies.
+   dependency and all `[patch.crates-io]` entries. As of dac9c282 the five
+   patches are: `wgpu-hal`, `naga`, `winit`, `sctk-adwaita`, `parley_engine`.
+   Rune dropped its four `accesskit_*` patches in dac9c282, so mirror the
+   upstream `Cargo.toml` `[patch.crates-io]` block exactly: add and remove
+   entries with it, never carry a stale one (a git patch of a crate the repo
+   no longer packages breaks resolution).
 3. Validate and build:
 
 ```powershell
@@ -72,6 +73,8 @@ structs: `AppSpec`, `Env`, `Elevation`, `PaletteSeed`, `OverlaySpec`,
 `LayerSpec`. Seen so far: `FileDialogOptions` gained `add_to_recent`
 (`true`) in dc55e616, then `allow_directories` (`false`) and `filter_label`
 (`None`) in ed225203 - set all three in every literal (StemRuner has four).
+El handlers were also consolidated: `El::on_press_tx` retired in dac9c282 and
+`El::on_press` takes either `|s: &mut S|` or `|s: &mut S, tx: &mut Tx|`.
 
 5. After a code change, `./package.ps1` (see the `stemruner-release` skill).
 

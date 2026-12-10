@@ -391,7 +391,7 @@ pub(crate) fn sep_models(p: &Pal, v: &SepView) -> El {
                     ]
                 })
                 .child(
-                    flat(p, "stems-models", t!("Usar modelos descargados…")).on_press_tx(
+                    flat(p, "stems-models", t!("Usar modelos descargados…")).on_press(
                         |s: &mut State, tx: &mut Tx| {
                             let options = FileDialogOptions {
                                 title: t!("Elige un modelo ya descargado").to_string(),

@@ -486,7 +486,7 @@ pub(crate) fn install_existing(p: &Pal) -> El {
         .gap(10.0)
         .items_center()
         .child(
-            outlined(p, "stems-existing", t!("Usar entorno existente…")).on_press_tx(
+            outlined(p, "stems-existing", t!("Usar entorno existente…")).on_press(
                 |s: &mut State, tx: &mut Tx| {
                     let options = FileDialogOptions {
                         title: t!("Carpeta del venv con audio-separator").to_string(),
@@ -534,7 +534,7 @@ pub(crate) fn install_actions(s: &State, p: &Pal) -> El {
         .fill(p.card)
         .border(1.0, p.line)
         .hover_fill(p.group)
-        .on_press_tx(|s: &mut State, tx: &mut Tx| {
+        .on_press(|s: &mut State, tx: &mut Tx| {
             let options = FileDialogOptions {
                 title: t!("Carpeta del entorno de separación").to_string(),
                 directory: Some(s.stems.base.clone()),

@@ -38,7 +38,7 @@ pub(crate) fn empty(s: &State, p: &Pal, dark: bool) -> El {
         )
         .child(
             primary(p, "add-empty", t!("Añadir canciones…"))
-                .on_press_tx(|s: &mut State, tx: &mut Tx| crate::open_dialog(s, tx)),
+                .on_press(|s: &mut State, tx: &mut Tx| crate::open_dialog(s, tx)),
         )
 }
 

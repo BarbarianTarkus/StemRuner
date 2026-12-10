@@ -657,7 +657,7 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
                 .border(1.0, p.line)
                 .hover_fill(p.group)
                 .press_fill(p.group)
-                .on_press_tx(|s: &mut State, tx: &mut Tx| crate::open_dialog(s, tx))
+                .on_press(|s: &mut State, tx: &mut Tx| crate::open_dialog(s, tx))
                 .child(text("+").font(p.t(type_::BODY)).color(p.muted))
                 .child(text(t!("Añadir canciones…")).font(p.t(type_::BODY)).color(p.text)),
         )
