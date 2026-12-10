@@ -20,6 +20,18 @@ explicitly requested. The crate is `#![forbid(unsafe_code)]`.
   ships with a test.
 - A feature is done only when `cargo test` is green and `cargo build` is clean.
 
+## Headless screenshots
+Rune renders a window to a PNG natively, with no display and no extra tools, from
+the debug build (release builds omit the tooling):
+- `target\debug\stem-runer.exe --scene demo --size 1040x700 --snap out.png`
+  writes the rendered frame (2x pixels, so 1040x700 becomes 2080x1400).
+- `--script events.json` drives the state before the snap, e.g.
+  `[{"t":0.2,"type":"key","name":"k","ctrl":true},{"t":0.5,"type":"tap","key":"settings-tab-keys"}]`
+  opens Settings and switches tab; `--at 1.0` picks the captured moment.
+- `--tree out.json` writes the accessibility element tree (keys, roles, rects)
+  for debugging layout and hit targets.
+Use this to check UI changes visually before finishing.
+
 ## File size
 - 150–300 lines: ideal for components, hooks, scoped services or utilities.
   Do not split further if the code loses cohesion.
