@@ -96,4 +96,5 @@ mod installer;
 mod keys;
 mod mixing;
 mod songs;
+mod ytdlp;
 mod video;

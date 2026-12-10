@@ -56,6 +56,9 @@ pub struct Settings {
     /// The interface language; `None` follows the system.
     #[serde(default)]
     pub lang: Option<String>,
+    /// Where yt-dlp saves songs; `None` uses the default folder.
+    #[serde(default)]
+    pub downloads: Option<PathBuf>,
     /// How large the whole interface is drawn, as a multiplier.
     #[serde(default = "one")]
     pub ui_scale: f32,
@@ -115,6 +118,7 @@ impl Default for Settings {
             stem_env: None,
             stem_models: None,
             lang: None,
+            downloads: None,
             ui_scale: 1.0,
             text_scale: None,
             path: None,

@@ -4,7 +4,7 @@ Reproductor de práctica para músicos: importa una canción, marca un tramo A-B
 forma de onda, lo repite en bucle y cambia la velocidad sin tocar el tono. Los tramos se
 guardan con nombre como *fragmentos* de cada canción.
 
-Fase 1 hecha: biblioteca (mp3/flac/wav/mp4/mov), forma de onda navegable con zoom, selección
+Fase 1 hecha: biblioteca (mp3/flac/wav/m4a/mp4/mov), forma de onda navegable con zoom, selección
 A-B con bucle, velocidad 0.25×–2× con preservación de tono, fragmentos con nombre por canción
 (dibujados sobre la onda) y metrónomo. Si la canción trae vídeo, sus imágenes se ven
 sincronizadas, acopladas sobre las pistas o en una ventana flotante. Fase 2 (separación de
@@ -12,13 +12,19 @@ stems con python-audio-separator) aún no está.
 
 ## Uso
 
-- **Añadir canciones…**: elige uno o varios mp3/flac/wav o un vídeo mp4/mov. La lista muestra el
+- **Añadir canciones…**: elige uno o varios mp3/flac/wav/m4a o un vídeo mp4/mov. La lista muestra el
   artista/carpeta, la duración, cuántos fragmentos tiene y cuándo se añadió.
+- **Descargar con yt-dlp…**: pega la URL de una canción o de un vídeo y descárgala sin salir de la
+  app. Necesita **yt-dlp** en el `PATH`; el panel muestra la versión detectada o te lleva a
+  **Ajustes → YT-DLP** para comprobarla. Guarda el mejor audio original que la app sabe
+  reproducir (**m4a**, **mp3** o **flac**, sin convertir, sin ffmpeg) en `Descargas\StemRuner`
+  (se puede cambiar en esa pestaña) y lo añade a la biblioteca al terminar. Solo una URL por
+  descarga; las URLs que solo ofrezcan opus/webm se rechazan porque symphonia no las decodifica.
 - **Vídeo**: si la canción trae imágenes, el botón **Vídeo** de la cabecera abre un panel 16:9 sobre
   las pistas (arrastra el tirador de debajo para cambiar su altura). Al pasar el ratón por encima
   aparecen **Desacoplar**, que lo lleva a una ventana flotante que puedes mover, y la ✕ para
   ocultarlo. El vídeo sigue al audio: play, pausa, salto, velocidad y bucle A-B.
-- **Arrastra archivos** mp3/flac/wav/mp4/mov desde el Explorador a cualquier punto de la ventana: la ventana
+- **Arrastra archivos** mp3/flac/wav/m4a/mp4/mov desde el Explorador a cualquier punto de la ventana: la ventana
   se ilumina y, al soltar, se añaden a la biblioteca y se carga el último.
 - **Buscar o filtrar…** busca por título o artista; los chips ordenan o filtran: **Todas**,
   **Con fragmentos**, **Artista** (por carpeta) y **Fecha** (lo último añadido arriba).
@@ -61,12 +67,15 @@ stems con python-audio-separator) aún no está.
 - **Atajos…** (abajo a la izquierda, o `Ctrl+K`) reasigna las teclas y las guarda.
 
 La biblioteca y los fragmentos se guardan en `%APPDATA%\StemRuner\library.json`; los atajos,
-en `%APPDATA%\StemRuner\settings.json`.
+la interfaz, el idioma, la carpeta de descargas y el resto de ajustes, en
+`%APPDATA%\StemRuner\settings.json`.
+
+**Ajustes** (`Ctrl+K`) tiene una pestaña por ámbito: **Atajos**, **Interfaz** y **YT-DLP**.
 
 ## Idiomas
 
 La interfaz está en español e inglés. La primera vez toma el idioma del sistema y puedes
-cambiarlo en **Ajustes…** (`Ctrl+K`) → **Idioma**: **Sistema**, **Español** o **English**, sin
+cambiarlo en **Ajustes…** (`Ctrl+K`) → **Interfaz** → **Idioma**: **Sistema**, **Español** o **English**, sin
 reiniciar. Los textos viven en `locales/es.json` (el texto original) y `locales/en.json` (la
 traducción), y se incrustan en el ejecutable al compilar.
 

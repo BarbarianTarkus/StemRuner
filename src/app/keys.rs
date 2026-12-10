@@ -17,6 +17,7 @@ pub(crate) fn on_key_capture(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bo
     // Modals and a shortcut being recorded keep every key.
     if s.capturing.is_some()
         || s.show_settings
+        || s.ytdlp.open
         || s.stems.show_install
         || s.stems.show_separate
         || s.song_menu.is_some()
@@ -73,6 +74,12 @@ pub(crate) fn capture_key(s: &mut State, key: &Key, name: &str) -> bool {
 
 /// Overlays, the song menu and the settings panel swallow every key but Escape.
 pub(crate) fn modal_key(s: &mut State, key: &Key) -> Option<bool> {
+    if s.ytdlp.open {
+        if *key == Key::Escape {
+            s.ytdlp.close();
+        }
+        return Some(true);
+    }
     if s.stems.show_install || s.stems.show_separate {
         if *key == Key::Escape {
             s.stems.close();

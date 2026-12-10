@@ -67,9 +67,13 @@ pub(crate) struct State {
     /// Seconds from the view start to the point grabbed on the navigator.
     pub nav_off: Option<f64>,
     pub settings: settings::Settings,
+    /// The settings panel's open tab.
+    pub settings_tab: SettingsTab,
     /// The action waiting for its new key, while the settings panel listens.
     pub capturing: Option<String>,
     pub show_settings: bool,
+    /// yt-dlp and its download panel.
+    pub ytdlp: ytdlp::YtDlp,
     pub metro: Option<metronome::Metronome>,
     pub metro_on: bool,
     /// Beats per minute of the click, and beats in a bar.
@@ -146,6 +150,35 @@ pub(crate) enum SideTab {
     Fragments,
 }
 
+/// The settings panel's tabs: shortcuts, the interface, and yt-dlp.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(crate) enum SettingsTab {
+    #[default]
+    Keys,
+    Interface,
+    Ytdlp,
+}
+
+impl SettingsTab {
+    pub const ALL: [Self; 3] = [Self::Keys, Self::Interface, Self::Ytdlp];
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Keys => "settings-tab-keys",
+            Self::Interface => "settings-tab-interface",
+            Self::Ytdlp => "settings-tab-ytdlp",
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Keys => "Atajos",
+            Self::Interface => "Interfaz",
+            Self::Ytdlp => "YT-DLP",
+        }
+    }
+}
+
 impl Filter {
     pub const ALL: [Self; 4] = [Self::All, Self::Fragments, Self::HasStems, Self::NoStems];
 
@@ -180,6 +213,11 @@ impl State {
     pub(crate) fn load() -> Self {
         let mut s = Self::blank();
         s.settings = settings::Settings::load();
+        s.ytdlp.dir = s
+            .settings
+            .downloads
+            .clone()
+            .unwrap_or_else(ytdlp::default_dir);
         if let Some(dir) = &s.settings.stem_dir {
             s.stems.set_base(dir.clone());
         }
@@ -224,8 +262,10 @@ impl State {
             wave_mode: settings.wave_mode,
             nav_off: None,
             settings,
+            settings_tab: SettingsTab::default(),
             capturing: None,
             show_settings: false,
+            ytdlp: ytdlp::YtDlp::default(),
             metro: None,
             metro_on: false,
             bpm: 120.0,

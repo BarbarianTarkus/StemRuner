@@ -1,0 +1,79 @@
+use super::*;
+
+#[test]
+fn settings_tabs_switch_between_shortcuts_interface_and_ytdlp() {
+    let mut rt = demo_rt();
+    // never run the real yt-dlp from a test
+    rt.state.ytdlp.finding = true;
+    rt.frame(0.0);
+    let ctrl = rune::Mods {
+        ctrl: true,
+        ..Default::default()
+    };
+    press(&mut rt, "k", ctrl);
+    assert!(rt.state.show_settings);
+    click(&mut rt, "settings-tab-ytdlp");
+    assert_eq!(rt.state.settings_tab, SettingsTab::Ytdlp);
+    assert!(rt.find("ytdlp-check").is_some());
+    assert!(rt.find("bind-play").is_none(), "the shortcuts are gone");
+    click(&mut rt, "settings-tab-keys");
+    assert!(rt.find("bind-play").is_some(), "the shortcuts are back");
+    click(&mut rt, "settings-tab-interface");
+    assert!(rt.find("lang-en").is_some());
+    assert!(rt.find("ytdlp-check").is_none());
+}
+
+#[test]
+fn the_download_panel_shows_the_url_and_explains_a_missing_ytdlp() {
+    let mut rt = demo_rt();
+    rt.state.side_tab = SideTab::Songs;
+    rt.state.ytdlp.finding = true;
+    rt.frame(0.0);
+    click(&mut rt, "ytdlp-open");
+    assert!(rt.state.ytdlp.open);
+    assert!(rt.find("ytdlp-url").is_some());
+    assert!(
+        rt.find("ytdlp-settings").is_some(),
+        "missing yt-dlp offers the settings"
+    );
+    assert!(rt.state.ytdlp.exe.is_none());
+    handle_key(&mut rt.state, &Key::Escape, &rune::Mods::default());
+    rt.frame(0.016);
+    assert!(!rt.state.ytdlp.open, "Escape closes the dialog");
+}
+
+#[test]
+fn an_invalid_url_is_rejected_before_running_ytdlp() {
+    let mut rt = demo_rt();
+    rt.state.ytdlp.open = true;
+    rt.state.ytdlp.exe = Some(PathBuf::from("yt-dlp"));
+    rt.state.ytdlp.version = Some("2026.01.01".into());
+    rt.state.ytdlp.url = rune::TextEdit::new("no es una url");
+    rt.frame(0.0);
+    click(&mut rt, "ytdlp-start");
+    assert!(
+        rt.state
+            .ytdlp
+            .error
+            .as_deref()
+            .is_some_and(|e| e.contains("http")),
+        "the error names the accepted schemes: {:?}",
+        rt.state.ytdlp.error
+    );
+    assert!(!rt.state.ytdlp.busy, "nothing was started");
+    assert!(rt.state.ytdlp.done.is_none());
+}
+
+#[test]
+fn a_missing_ytdlp_disables_the_download_button() {
+    let mut rt = demo_rt();
+    rt.state.ytdlp.open = true;
+    rt.state.ytdlp.finding = true;
+    rt.frame(0.0);
+    let (x, y) = rt.find("ytdlp-start").expect("the button is drawn");
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.016);
+    assert!(!rt.state.ytdlp.busy, "a disabled button starts nothing");
+    assert!(rt.state.ytdlp.error.is_none());
+}

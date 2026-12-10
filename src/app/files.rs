@@ -45,6 +45,7 @@ pub(crate) fn add_files(_s: &mut State, tx: &mut Tx) {
                     "mp3".into(),
                     "flac".into(),
                     "wav".into(),
+                    "m4a".into(),
                     "mp4".into(),
                     "m4v".into(),
                     "mov".into(),
@@ -68,6 +69,21 @@ pub fn open_dialog(s: &mut State, tx: &mut Tx) {
 
 pub(crate) fn poll(s: &mut State, _dt: f64, tx: &mut Tx) -> bool {
     let mut dirty = s.stems.poll(tx);
+    if s.ytdlp.poll() {
+        dirty = true;
+    }
+    if let Some(files) = s.ytdlp.done.take() {
+        if files.is_empty() {
+            s.ytdlp.note = t!("No hay archivos nuevos en la carpeta de descargas.").to_string();
+        } else {
+            s.ytdlp.open = false;
+            s.add_paths(files);
+        }
+        dirty = true;
+    }
+    if s.ytdlp.busy || s.ytdlp.finding {
+        tx.wake_after(Duration::from_millis(120));
+    }
     // a finished separation leaves new stems on disk for the selected song
     if dirty && !s.stems.separating {
         s.refresh_stems();

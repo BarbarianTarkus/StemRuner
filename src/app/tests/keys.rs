@@ -107,6 +107,7 @@ fn enter_activates_the_control_that_was_clicked() {
     ctrl.ctrl = true;
     press(&mut rt, "k", ctrl);
     rt.frame(0.4);
+    click(&mut rt, "settings-tab-interface");
     click(&mut rt, "ui-zoom-in");
     assert!((rt.state.settings.ui_scale - 1.1).abs() < 1e-3);
     key(&mut rt, Key::Enter);

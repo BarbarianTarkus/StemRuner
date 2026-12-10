@@ -661,6 +661,31 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
                 .child(text("+").font(p.t(type_::BODY)).color(p.muted))
                 .child(text(t!("Añadir canciones…")).font(p.t(type_::BODY)).color(p.text)),
         )
+        .child(
+            row()
+                .key("ytdlp-open")
+                .role("button")
+                .label(t!("Descargar con yt-dlp…"))
+                .w_full()
+                .px(12.0)
+                .py(7.0)
+                .gap(8.0)
+                .items_center()
+                .radius(9.0)
+                .fill(Color::TRANSPARENT)
+                .border(1.0, p.line)
+                .hover_fill(p.group)
+                .press_fill(p.group)
+                .on_press(|s: &mut State| {
+                    s.ytdlp.open = true;
+                    s.ytdlp.error = None;
+                    if s.ytdlp.version.is_none() {
+                        s.ytdlp.check();
+                    }
+                })
+                .child(text("↓").font(p.t(type_::BODY)).color(p.muted))
+                .child(text(t!("Descargar con yt-dlp…")).font(p.t(type_::BODY)).color(p.text)),
+        )
         .child(search)
         .child(row().w_full().gap(4.0).children(filters(&Filter::ALL, s)));
     if !s.song_sel.is_empty() {

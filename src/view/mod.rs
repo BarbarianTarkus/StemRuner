@@ -13,7 +13,7 @@ use crate::SideTab;
 use crate::library;
 use crate::settings;
 use crate::stems::{self, StemFilter, StemState, Usage};
-use crate::{Filter, State};
+use crate::{Filter, SettingsTab, State};
 
 /// The mock's palette: near-black panels, one blue action colour, teal for the loop.
 #[derive(Clone, Copy)]
@@ -103,7 +103,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .w_full()
         .h_full()
         .fill(p.bg)
-        .accepts_extensions(&["mp3", "flac", "wav", "mp4", "m4v", "mov"])
+        .accepts_extensions(&["mp3", "flac", "wav", "m4a", "mp4", "m4v", "mov"])
         .on_drop_hover(|s: &mut State, over, _| s.drop_hot = over)
         .on_drop_files(|s: &mut State, files, _| s.add_paths(files.to_vec()))
         .child(main_col(s, &p, dark, win_w))
@@ -113,6 +113,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if s.show_settings {
         root = root.child(settings_panel(s, &p, win_w, win_h));
+    }
+    if s.ytdlp.open {
+        root = root.child(download_panel(s, &p, win_w, win_h));
     }
     if s.stems.show_install {
         root = root.child(install_panel(s, &p, win_w, win_h));
@@ -160,20 +163,24 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     root
 }
 
+mod download;
 mod install;
 mod overview;
 mod practice;
 mod separate;
+mod settings_panel;
 mod sidebar;
 mod theme;
 mod tracks;
 mod video;
 mod wave;
 
+pub(crate) use download::*;
 pub(crate) use install::*;
 pub(crate) use overview::*;
 pub(crate) use practice::*;
 pub(crate) use separate::*;
+pub(crate) use settings_panel::*;
 pub(crate) use sidebar::*;
 pub(crate) use theme::*;
 pub(crate) use tracks::*;

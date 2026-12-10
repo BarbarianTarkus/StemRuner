@@ -16,10 +16,11 @@ mod settings;
 mod stems;
 mod tempo;
 mod view;
+mod ytdlp;
 
 pub(crate) use app::files::{multi_scene, open_dialog, poll, reveal};
 pub(crate) use app::keys::{on_key, on_key_capture};
-pub(crate) use app::{Filter, Lane, SideTab, State};
+pub(crate) use app::{Filter, Lane, SettingsTab, SideTab, State};
 
 use std::path::PathBuf;
 
