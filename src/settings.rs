@@ -33,6 +33,30 @@ pub enum WaveMode {
     Detail,
 }
 
+/// Which palette to draw; the system's own appearance unless forced.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    /// Follow the OS light or dark appearance.
+    #[default]
+    System,
+    /// Always the light palette.
+    Light,
+    /// Always the dark palette.
+    Dark,
+}
+
+impl Theme {
+    /// Whether the palette is dark, given the OS appearance.
+    pub fn dark(self, system: bool) -> bool {
+        match self {
+            Theme::System => system,
+            Theme::Light => false,
+            Theme::Dark => true,
+        }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Settings {
     /// Only the bindings the user changed, as (action, key).
@@ -68,6 +92,12 @@ pub struct Settings {
     /// The text size; `None` follows the system's own text size.
     #[serde(default)]
     pub text_scale: Option<f32>,
+    /// Which palette to draw; the system's unless forced.
+    #[serde(default)]
+    pub theme: Theme,
+    /// Pure black surfaces on the dark palette, for OLED screens.
+    #[serde(default)]
+    pub oled: bool,
     /// Where to save; `None` keeps the settings in memory only (headless tests).
     #[serde(skip)]
     path: Option<PathBuf>,
@@ -125,6 +155,8 @@ impl Default for Settings {
             download_video: false,
             ui_scale: 1.0,
             text_scale: None,
+            theme: Theme::default(),
+            oled: false,
             path: None,
         }
     }
@@ -221,6 +253,21 @@ mod tests {
         assert_eq!(s.binding("play"), "Espacio");
         assert_eq!(s.binding("metro"), "M");
         assert_eq!(s.binding("settings"), "K");
+    }
+
+    #[test]
+    fn the_theme_follows_the_system_unless_forced() {
+        assert!(Theme::System.dark(true));
+        assert!(!Theme::System.dark(false));
+        assert!(!Theme::Light.dark(true));
+        assert!(Theme::Dark.dark(false));
+    }
+
+    #[test]
+    fn old_settings_without_theme_or_oled_load_as_system() {
+        let s: Settings = serde_json::from_str(r#"{"gap":0.0}"#).unwrap();
+        assert_eq!(s.theme, Theme::System);
+        assert!(!s.oled);
     }
 
     #[test]

@@ -1,9 +1,9 @@
 use super::*;
 
-pub(crate) fn settings_panel(s: &State, p: &Pal, win_w: f32, win_h: f32) -> El {
+pub(crate) fn settings_panel(s: &State, p: &Pal, dark: bool, win_w: f32, win_h: f32) -> El {
     let body = match s.settings_tab {
         SettingsTab::Keys => keys_tab(s, p),
-        SettingsTab::Interface => interface_tab(s, p),
+        SettingsTab::Interface => interface_tab(s, p, dark),
         SettingsTab::Ytdlp => ytdlp_tab(s, p),
     };
     let mut footer = row()
@@ -138,13 +138,64 @@ fn keys_tab(s: &State, p: &Pal) -> El {
         .children(rows)
 }
 
-/// Language and text size, applied and saved on click.
-fn interface_tab(s: &State, p: &Pal) -> El {
-    col()
+/// Language, theme and text size, applied and saved on click.
+fn interface_tab(s: &State, p: &Pal, dark: bool) -> El {
+    let mut tab = col()
         .w_full()
         .gap(10.0)
         .child(language_row(s, p))
-        .child(interface_rows(s, p))
+        .child(theme_row(s, p))
+        .child(interface_rows(s, p));
+    if dark {
+        tab = tab.child(oled_row(s, p));
+    }
+    tab
+}
+
+/// "Tema: Sistema | Claro | Oscuro", applied and saved on click.
+fn theme_row(s: &State, p: &Pal) -> El {
+    let chip = |key: &'static str, label: String, theme: settings::Theme| {
+        tag_chip(p, key, &label, s.settings.theme == theme).on_press(move |s: &mut State| {
+            s.settings.theme = theme;
+            s.settings.save();
+        })
+    };
+    row()
+        .w_full()
+        .gap(6.0)
+        .items_center()
+        .child(text(t!("Tema")).font(p.t(type_::LABEL)).color(p.text).grow(1.0))
+        .child(chip("theme-system", t!("Sistema").to_string(), settings::Theme::System))
+        .child(chip("theme-light", t!("Claro").to_string(), settings::Theme::Light))
+        .child(chip("theme-dark", t!("Oscuro").to_string(), settings::Theme::Dark))
+}
+
+/// The OLED switch; only drawn while the palette is dark.
+fn oled_row(s: &State, p: &Pal) -> El {
+    col()
+        .w_full()
+        .gap(4.0)
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .items_center()
+                .child(text(t!("Modo OLED")).font(p.t(type_::LABEL)).color(p.text).grow(1.0))
+                .child(
+                    tick(p, "theme-oled", s.settings.oled, t!("Modo OLED")).on_press(
+                        |s: &mut State| {
+                            s.settings.oled = !s.settings.oled;
+                            s.settings.save();
+                        },
+                    ),
+                ),
+        )
+        .child(
+            text(t!("Fondos negros con el tema oscuro."))
+                .font(p.t(type_::MONO_CAPTION))
+                .color(p.muted)
+                .wrap(),
+        )
 }
 
 /// The interface zoom and text size, applied and saved on click.

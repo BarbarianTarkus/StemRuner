@@ -53,8 +53,24 @@ fn c(hex: &str) -> Color {
     rune::color::hex(hex).unwrap_or(Color::WHITE)
 }
 
-fn pal(dark: bool, font: f32) -> Pal {
-    if dark {
+fn pal(dark: bool, oled: bool, font: f32) -> Pal {
+    if dark && oled {
+        Pal {
+            bg: Color::BLACK,
+            panel: Color::BLACK,
+            card: c("#0A0B0D"),
+            line: Color::WHITE.alpha(0.12),
+            text: c("#E1E2EC"),
+            muted: c("#8E929B"),
+            subtle: c("#8B8F99"),
+            accent: c("#2563EB"),
+            teal: c("#34D399"),
+            link: c("#93C5FD"),
+            group: c("#07080A"),
+            deep: Color::BLACK,
+            font,
+        }
+    } else if dark {
         Pal {
             bg: c("#10131A"),
             panel: c("#141519"),
@@ -90,14 +106,18 @@ fn pal(dark: bool, font: f32) -> Pal {
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
-    let dark = cx.system_dark();
+    let dark = s.settings.theme.dark(cx.system_dark());
     cx.zoom(s.settings.ui_scale);
     cx.web_focus();
     cx.press_on_return();
     cx.focus_into_popovers();
     cx.tab_into_view();
     let (win_w, win_h) = cx.window_size();
-    let p = pal(dark, s.settings.font_scale(cx.system_text_scale()));
+    let p = pal(
+        dark,
+        s.settings.oled,
+        s.settings.font_scale(cx.system_text_scale()),
+    );
     cx.focus_ring(2.0, 2.0, p.accent);
     let mut root = row()
         .w_full()
@@ -112,7 +132,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root.child(sidebar_drawer(s, &p, dark, win_w));
     }
     if s.show_settings {
-        root = root.child(settings_panel(s, &p, win_w, win_h));
+        root = root.child(settings_panel(s, &p, dark, win_w, win_h));
     }
     if s.ytdlp.open {
         root = root.child(download_panel(s, &p, win_w, win_h));
@@ -211,25 +231,36 @@ mod tests {
 
     #[test]
     fn every_text_token_reads_on_its_background() {
-        for dark in [true, false] {
-            let p = pal(dark, 1.0);
+        for (dark, oled) in [(true, false), (false, false), (true, true)] {
+            let p = pal(dark, oled, 1.0);
             for (role, fg) in [("text", p.text), ("muted", p.muted), ("subtle", p.subtle)] {
                 for (surface, bg) in [("bg", p.bg), ("card", p.card)] {
                     let ratio = contrast(fg, bg);
                     assert!(ratio >= 4.5, "{role} on {surface}: {ratio:.2}:1");
                 }
             }
-            assert!(contrast(p.link, p.bg) >= 4.5, "link on bg: {dark}");
+            assert!(contrast(p.link, p.bg) >= 4.5, "link on bg: {dark}/{oled}");
             assert!(contrast(Color::WHITE, p.accent) >= 4.5, "white on accent");
-            assert!(contrast(p.teal, p.bg) >= 3.0, "teal on bg: {dark}");
+            assert!(contrast(p.teal, p.bg) >= 3.0, "teal on bg: {dark}/{oled}");
         }
     }
 
     #[test]
+    fn oled_turns_dark_surfaces_pure_black() {
+        let p = pal(true, true, 1.0);
+        assert_eq!(p.bg, Color::BLACK);
+        assert_eq!(p.panel, Color::BLACK);
+        assert_eq!(p.deep, Color::BLACK);
+        // A light theme ignores the OLED setting.
+        assert_ne!(pal(false, true, 1.0).bg, Color::BLACK);
+        assert_ne!(pal(true, false, 1.0).bg, Color::BLACK);
+    }
+
+    #[test]
     fn the_text_setting_scales_every_type_token() {
-        let p = pal(true, 1.5);
+        let p = pal(true, false, 1.5);
         assert!((p.t(type_::BODY).size - 19.5).abs() < 0.01);
         assert!((p.t(type_::SECTION).size - 17.25).abs() < 0.01);
-        assert!((pal(true, 1.0).t(type_::BODY).size - 13.0).abs() < 0.01);
+        assert!((pal(true, false, 1.0).t(type_::BODY).size - 13.0).abs() < 0.01);
     }
 }

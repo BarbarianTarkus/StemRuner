@@ -33,6 +33,38 @@ fn settings_tabs_switch_between_shortcuts_interface_and_ytdlp() {
 }
 
 #[test]
+fn the_theme_row_switches_palettes_and_hides_oled_in_light() {
+    let mut rt = demo_rt();
+    rt.state.ytdlp.finding = true;
+    rt.frame(0.0);
+    press(
+        &mut rt,
+        "k",
+        rune::Mods {
+            ctrl: true,
+            ..Default::default()
+        },
+    );
+    click(&mut rt, "settings-tab-interface");
+    assert!(rt.find("theme-oled").is_some(), "dark shows the OLED switch");
+    click(&mut rt, "theme-oled");
+    assert!(rt.state.settings.oled);
+    click(&mut rt, "theme-light");
+    assert_eq!(rt.state.settings.theme, settings::Theme::Light);
+    rt.invalidate();
+    rt.frame(0.016);
+    assert!(
+        rt.find("theme-oled").is_none(),
+        "a light theme hides the OLED switch"
+    );
+    click(&mut rt, "theme-dark");
+    rt.invalidate();
+    rt.frame(0.016);
+    assert!(rt.find("theme-oled").is_some());
+    assert!(rt.state.settings.oled, "the saved choice comes back");
+}
+
+#[test]
 fn the_download_panel_shows_the_url_and_explains_a_missing_ytdlp() {
     let mut rt = demo_rt();
     rt.state.side_tab = SideTab::Songs;
