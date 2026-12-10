@@ -14,7 +14,7 @@ rust-i18n = "4"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 signalsmith-stretch = "0.1.3"
-symphonia = { version = "0.6.1", features = ["mp3", "flac", "wav"] }
+symphonia = { version = "0.6.1", features = ["mp3", "flac", "wav", "isomp4", "aac"] }
 sys-locale = "0.3"
 
 # Cargo does not inherit [patch.crates-io] from dependencies; keep these on the same URL and rev as `rune`.

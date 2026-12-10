@@ -75,6 +75,8 @@ impl State {
                 self.status = t!("No se pudo cargar %{path}: %{e}", path = path.display(), e = e).to_string();
             }
         }
+        // a video song shows its pictures; the old player is dropped with the old song
+        self.load_video();
         // a new song starts with its own lanes, or none until separation
         self.lanes.clear();
         self.chans.clear();
@@ -180,10 +182,18 @@ impl State {
         self.stems_rx = None;
         self.stems_loading = false;
         self.stem_count = 0;
+        self.video = None;
+        self.video_on = false;
+        self.video_float = false;
+        self.video_hover = false;
     }
 
     /// In-memory song so `--scene demo` and the headless tests never need a file or a device.
     pub(crate) fn load_demo(&mut self) {
+        // the demo is in memory: no file, no pictures
+        self.video = None;
+        self.video_on = false;
+        self.video_float = false;
         self.clip = Some(audio::Clip::synthetic(24.0));
         if self.index.is_none() {
             let path = PathBuf::from("demo.wav");

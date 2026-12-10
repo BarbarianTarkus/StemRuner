@@ -103,7 +103,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .w_full()
         .h_full()
         .fill(p.bg)
-        .accepts_extensions(&["mp3", "flac", "wav"])
+        .accepts_extensions(&["mp3", "flac", "wav", "mp4", "m4v", "mov"])
         .on_drop_hover(|s: &mut State, over, _| s.drop_hot = over)
         .on_drop_files(|s: &mut State, files, _| s.add_paths(files.to_vec()))
         .child(main_col(s, &p, dark, win_w))
@@ -128,6 +128,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .filter(|&i| s.song().is_some_and(|song| i < song.fragments.len()))
     {
         root = root.child(frag_menu(s, &p, i));
+    }
+    if s.video_on && s.video_float && s.video.is_some() {
+        root = root.child(video_float(s, &p, win_w, win_h));
     }
     if s.drop_hot {
         root = root.child(
@@ -164,6 +167,7 @@ mod separate;
 mod sidebar;
 mod theme;
 mod tracks;
+mod video;
 mod wave;
 
 pub(crate) use install::*;
@@ -173,6 +177,7 @@ pub(crate) use separate::*;
 pub(crate) use sidebar::*;
 pub(crate) use theme::*;
 pub(crate) use tracks::*;
+pub(crate) use video::*;
 pub(crate) use wave::*;
 
 #[cfg(test)]

@@ -111,6 +111,21 @@ pub(crate) struct State {
     pub stems_rx: Option<Receiver<(String, audio::Clip)>>,
     /// The song whose right-click menu is open, as a library index.
     pub song_menu: Option<usize>,
+    /// The pictures of a video song, when it has any.
+    pub video: Option<rune::Player>,
+    /// Whether the video panel is shown, docked or floating.
+    pub video_on: bool,
+    /// The video panel as a floating window over the workbench instead of above the tracks.
+    pub video_float: bool,
+    /// Where the floating video sits, in window points.
+    pub video_pos: (f32, f32),
+    /// Height of the docked video panel in points.
+    pub video_h: f32,
+    /// The pointer is over the video, so its buttons show.
+    pub video_hover: bool,
+    /// Height and spot when the current drag started.
+    pub video_h0: f32,
+    pub video_pos0: (f32, f32),
 }
 
 /// Which songs the sidebar lists, and in what order.
@@ -237,6 +252,14 @@ impl State {
             stems_loading: false,
             stems_rx: None,
             song_menu: None,
+            video: None,
+            video_on: false,
+            video_float: false,
+            video_pos: (320.0, 96.0),
+            video_h: 196.0,
+            video_hover: false,
+            video_h0: 196.0,
+            video_pos0: (320.0, 96.0),
         };
         s.gap = s.settings.gap;
         s
@@ -263,4 +286,5 @@ mod metro;
 mod mix;
 mod songs;
 mod transport;
+mod video;
 mod zoom;

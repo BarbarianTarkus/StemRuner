@@ -63,6 +63,20 @@ impl Song {
             |n| n.to_string_lossy().into_owned(),
         )
     }
+
+    /// Whether the file carries pictures too, so the video panel has something to show.
+    pub fn has_video(&self) -> bool {
+        has_video(&self.path)
+    }
+}
+
+/// The containers whose audio is decoded and whose pictures Rune plays on Windows.
+pub const VIDEO_EXTENSIONS: [&str; 3] = ["mp4", "m4v", "mov"];
+
+pub fn has_video(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| VIDEO_EXTENSIONS.iter().any(|v| ext.eq_ignore_ascii_case(v)))
 }
 
 /// The app's data folder, shared with `settings.json`.
@@ -190,6 +204,16 @@ mod tests {
         assert_eq!(date_label(now() - 86_400), "Ayer");
         // 2007-09-02
         assert_eq!(date_label(1_188_691_200), "2 sep");
+    }
+
+    #[test]
+    fn only_video_containers_offer_pictures() {
+        for name in ["clip.mp4", "CLIP.MOV", "take.m4v"] {
+            assert!(has_video(Path::new(name)), "{name}");
+        }
+        for name in ["song.mp3", "song.flac", "song.wav", "noext"] {
+            assert!(!has_video(Path::new(name)), "{name}");
+        }
     }
 
     #[test]

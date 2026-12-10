@@ -4,16 +4,21 @@ Reproductor de práctica para músicos: importa una canción, marca un tramo A-B
 forma de onda, lo repite en bucle y cambia la velocidad sin tocar el tono. Los tramos se
 guardan con nombre como *fragmentos* de cada canción.
 
-Fase 1 hecha: biblioteca (mp3/flac/wav), forma de onda navegable con zoom, selección A-B con
-bucle, velocidad 0.25×–2× con preservación de tono, fragmentos con nombre por canción
-(dibujados sobre la onda) y metrónomo. Fase 2 (separación de stems con python-audio-separator)
-aún no está.
+Fase 1 hecha: biblioteca (mp3/flac/wav/mp4/mov), forma de onda navegable con zoom, selección
+A-B con bucle, velocidad 0.25×–2× con preservación de tono, fragmentos con nombre por canción
+(dibujados sobre la onda) y metrónomo. Si la canción trae vídeo, sus imágenes se ven
+sincronizadas, acopladas sobre las pistas o en una ventana flotante. Fase 2 (separación de
+stems con python-audio-separator) aún no está.
 
 ## Uso
 
-- **Añadir canciones…**: elige uno o varios mp3/flac/wav. La lista muestra el artista/carpeta,
-  la duración, cuántos fragmentos tiene y cuándo se añadió.
-- **Arrastra archivos** mp3/flac/wav desde el Explorador a cualquier punto de la ventana: la ventana
+- **Añadir canciones…**: elige uno o varios mp3/flac/wav o un vídeo mp4/mov. La lista muestra el
+  artista/carpeta, la duración, cuántos fragmentos tiene y cuándo se añadió.
+- **Vídeo**: si la canción trae imágenes, el botón **Vídeo** de la cabecera abre un panel 16:9 sobre
+  las pistas (arrastra el tirador de debajo para cambiar su altura). Al pasar el ratón por encima
+  aparecen **Desacoplar**, que lo lleva a una ventana flotante que puedes mover, y la ✕ para
+  ocultarlo. El vídeo sigue al audio: play, pausa, salto, velocidad y bucle A-B.
+- **Arrastra archivos** mp3/flac/wav/mp4/mov desde el Explorador a cualquier punto de la ventana: la ventana
   se ilumina y, al soltar, se añaden a la biblioteca y se carga el último.
 - **Buscar o filtrar…** busca por título o artista; los chips ordenan o filtran: **Todas**,
   **Con fragmentos**, **Artista** (por carpeta) y **Fecha** (lo último añadido arriba).

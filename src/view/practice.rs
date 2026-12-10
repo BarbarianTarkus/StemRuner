@@ -32,7 +32,9 @@ pub(crate) fn empty(s: &State, p: &Pal, dark: bool) -> El {
                 .color(p.text),
         )
         .child(
-            text(t!("Añade un mp3, flac o wav, o arrástralo aquí, para practicar por fragmentos."))
+            text(t!(
+                "Añade un mp3, flac, wav o un vídeo mp4, o arrástralo aquí, para practicar por fragmentos."
+            ))
                 .font(p.t(type_::BODY))
                 .color(p.muted),
         )
@@ -143,7 +145,32 @@ pub(crate) fn header(s: &State, p: &Pal, win_w: f32) -> El {
                 ),
         );
     }
-    head = head.child(mode_switch(s, p)).child(
+    head = head.child(mode_switch(s, p));
+    if s.song().is_some_and(library::Song::has_video) {
+        let on = s.video_on;
+        head = head.child(
+            el().key("video-toggle")
+                .role("button")
+                .label(t!("Mostrar u ocultar la pista de vídeo"))
+                .checked(on)
+                .px(8.0)
+                .py(4.0)
+                .gap(5.0)
+                .items_center()
+                .radius(6.0)
+                .fill(if on { p.accent.alpha(0.18) } else { p.panel })
+                .border(1.0, if on { p.accent.alpha(0.5) } else { p.line })
+                .hover_fill(if on { p.accent.alpha(0.28) } else { p.card })
+                .on_press(|s: &mut State| s.toggle_video())
+                .child(line_icon(if on { p.link } else { p.muted }, ICON_VIDEO))
+                .child(
+                    text(t!("Vídeo"))
+                        .font(p.t(type_::LABEL))
+                        .color(if on { p.link } else { p.text }),
+                ),
+        );
+    }
+    head = head.child(
         el().key("separate-stems")
             .role("button")
             .label(t!("Separar stems…"))

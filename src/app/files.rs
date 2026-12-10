@@ -40,8 +40,15 @@ pub(crate) fn add_files(_s: &mut State, tx: &mut Tx) {
             directory: None,
             file_name: None,
             filters: vec![(
-                t!("Audio").to_string(),
-                vec!["mp3".into(), "flac".into(), "wav".into()],
+                t!("Audio y vídeo").to_string(),
+                vec![
+                    "mp3".into(),
+                    "flac".into(),
+                    "wav".into(),
+                    "mp4".into(),
+                    "m4v".into(),
+                    "mov".into(),
+                ],
             )],
             add_to_recent: true,
             allow_directories: false,
@@ -116,6 +123,7 @@ pub(crate) fn poll(s: &mut State, _dt: f64, tx: &mut Tx) -> bool {
     if s.tempo_rx.is_some() {
         tx.wake_after(Duration::from_millis(150));
     }
+    s.sync_video();
     let Some(e) = &s.engine else { return dirty };
     let pos = e.pos_secs();
     let ended = e.ended();
@@ -124,6 +132,9 @@ pub(crate) fn poll(s: &mut State, _dt: f64, tx: &mut Tx) -> bool {
     if ended && s.playing {
         s.playing = false;
         e.play(false);
+        if let Some(v) = &s.video {
+            v.pause();
+        }
         s.sync_metro();
     }
     // keep the frames coming from the intent, not from what the audio thread has caught up

@@ -37,7 +37,7 @@ pub(crate) fn tracks(s: &State, p: &Pal, dark: bool, win_w: f32) -> El {
         }
         rows = rows.child(lane_row(s, p, dark, prefix, i, lane, win_w));
     }
-    col()
+    let mut card = col()
         .key("tracks-card")
         .w_full()
         .grow(1.0)
@@ -45,8 +45,12 @@ pub(crate) fn tracks(s: &State, p: &Pal, dark: bool, win_w: f32) -> El {
         .radius(10.0)
         .clip_rounded(10.0)
         .fill(p.panel)
-        .border(1.0, p.line)
-        .child(overview(s, p, dark, win_w))
+        .border(1.0, p.line);
+    // the pictures sit over the tracks, with their own height, until they are detached
+    if s.video_on && s.video.is_some() && !s.video_float {
+        card = card.child(video_dock(s, p)).child(video_splitter(p));
+    }
+    card.child(overview(s, p, dark, win_w))
         .child(el().w_full().h(1.0).fill(p.line))
         .child(rows)
         .child(el().w_full().h(1.0).fill(p.line))

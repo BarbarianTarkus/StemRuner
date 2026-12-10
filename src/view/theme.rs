@@ -7,6 +7,8 @@ pub(crate) const ICON_REPEAT: &str =
 pub(crate) const ICON_TRASH: &str =
     "M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6";
 pub(crate) const ICON_X: &str = "M6 6l12 12M6 18L18 6";
+pub(crate) const ICON_VIDEO: &str =
+    "M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2ZM16 10l5-3v10l-5-3Z";
 
 /// The one filled button: playing, closing a dialog.
 pub(crate) fn primary(p: &Pal, key: impl Into<String>, label: impl Into<String>) -> El {

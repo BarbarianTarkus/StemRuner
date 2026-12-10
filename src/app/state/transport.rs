@@ -9,6 +9,9 @@ impl State {
             if let Some(e) = &self.engine {
                 e.play(false);
             }
+            if let Some(v) = &self.video {
+                v.pause();
+            }
             self.playing = false;
             self.sync_metro();
             return;
@@ -24,6 +27,10 @@ impl State {
         e.seek(self.playhead);
         e.play(true);
         self.playing = true;
+        if let Some(v) = &self.video {
+            v.seek(self.playhead);
+            v.play();
+        }
         self.sync_metro();
     }
 
@@ -33,6 +40,11 @@ impl State {
         if let Some(e) = &self.engine {
             e.seek(t);
         }
+        if self.video_on
+            && let Some(v) = &self.video
+        {
+            v.seek(t);
+        }
         self.sync_metro();
     }
 
@@ -40,6 +52,9 @@ impl State {
         self.speed = (v.clamp(0.25, 2.0) * 100.0).round() / 100.0;
         if let Some(e) = &self.engine {
             e.speed(self.speed);
+        }
+        if let Some(v) = &self.video {
+            v.set_rate(self.speed);
         }
         self.sync_metro();
     }
