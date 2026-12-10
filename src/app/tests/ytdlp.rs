@@ -43,12 +43,23 @@ fn the_download_panel_shows_the_url_and_explains_a_missing_ytdlp() {
     assert!(rt.find("ytdlp-url").is_some());
     assert!(
         rt.find("ytdlp-settings").is_some(),
-        "missing yt-dlp offers the settings"
+        "the dialog links to the YT-DLP settings"
+    );
+    assert!(
+        rt.find("ytdlp-show-folder").is_some(),
+        "and opens the download folder"
     );
     assert!(rt.state.ytdlp.exe.is_none());
     handle_key(&mut rt.state, &Key::Escape, &rune::Mods::default());
+    rt.invalidate();
     rt.frame(0.016);
     assert!(!rt.state.ytdlp.open, "Escape closes the dialog");
+    // The link next to the folder closes the dialog on the YT-DLP tab.
+    click(&mut rt, "ytdlp-open");
+    click(&mut rt, "ytdlp-settings");
+    assert!(!rt.state.ytdlp.open);
+    assert!(rt.state.show_settings);
+    assert_eq!(rt.state.settings_tab, SettingsTab::Ytdlp);
 }
 
 #[test]

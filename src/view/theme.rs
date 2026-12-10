@@ -217,6 +217,18 @@ pub(crate) fn line_icon(color: Color, d: &'static str) -> El {
     .h(14.0)
 }
 
+/// The YouTube mark: a red rounded badge with a white play triangle.
+pub(crate) fn youtube_mark(size: f32) -> El {
+    canvas_with(|_: [f32; 2], _: f32| {
+        Shape::new()
+            .rounded_rect([2.0, 4.5, 20.0, 15.0], 4.5, c("#FF0000"))
+            .fill([[9.5, 8.0], [17.0, 12.0], [9.5, 16.0]], Color::WHITE)
+            .view_box(24.0, 24.0)
+    })
+    .w(size)
+    .h(size)
+}
+
 /// A bare icon button for list actions (clear, delete, merge).
 pub(crate) fn bulk_icon(p: &Pal, key: impl Into<String>, d: &'static str, name: impl Into<String>) -> El {
     let name = name.into();

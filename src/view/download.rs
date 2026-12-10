@@ -27,15 +27,6 @@ pub(crate) fn download_panel(s: &State, p: &Pal, win_w: f32, win_h: f32) -> El {
                 .on_press(|s: &mut State| s.ytdlp.cancel()),
         );
     } else {
-        if !found {
-            actions = actions.child(
-                outlined(p, "ytdlp-settings", t!("Ir a los ajustes")).on_press(|s: &mut State| {
-                    s.ytdlp.close();
-                    s.settings_tab = SettingsTab::Ytdlp;
-                    s.show_settings = true;
-                }),
-            );
-        }
         actions = actions.child(start);
     }
     let progress = if s.ytdlp.busy || s.ytdlp.pct > 0.0 {
@@ -163,10 +154,35 @@ pub(crate) fn download_panel(s: &State, p: &Pal, win_w: f32, win_h: f32) -> El {
                     .truncate(),
                 )
                 .child(
-                    text(t!("Se guarda en %{dir}", dir = s.ytdlp.dir.display()))
-                        .font(p.t(type_::MONO_CAPTION))
-                        .color(p.subtle)
-                        .truncate(),
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .items_center()
+                        .child(
+                            text(t!("Se guarda en %{dir}", dir = s.ytdlp.dir.display()))
+                                .font(p.t(type_::MONO_CAPTION))
+                                .color(p.subtle)
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .truncate(),
+                        )
+                        .child(
+                            flat(p, "ytdlp-settings", t!("Ajustes YT-DLP")).on_press(
+                                |s: &mut State| {
+                                    s.ytdlp.close();
+                                    s.settings_tab = SettingsTab::Ytdlp;
+                                    s.show_settings = true;
+                                },
+                            ),
+                        )
+                        .child(
+                            flat(p, "ytdlp-show-folder", t!("Abrir la carpeta")).on_press(
+                                |s: &mut State| {
+                                    let _ = std::fs::create_dir_all(&s.ytdlp.dir);
+                                    crate::reveal(&s.ytdlp.dir, false);
+                                },
+                            ),
+                        ),
                 )
                 .children(if found {
                     Vec::new()

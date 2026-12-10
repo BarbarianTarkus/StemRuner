@@ -279,9 +279,7 @@
   "Interfaz": "Interfaz",
   "YT-DLP": "YT-DLP",
   "Descargar una canción": "Descargar una canción",
-  "Descargar con yt-dlp…": "Descargar con yt-dlp…",
   "Descargar": "Descargar",
-  "Ir a los ajustes": "Ir a los ajustes",
   "URL de la canción o del vídeo": "URL de la canción o del vídeo",
   "Se guarda en %{dir}": "Se guarda en %{dir}",
   "Comprobando yt-dlp…": "Comprobando yt-dlp…",
@@ -309,5 +307,7 @@
   "Vídeo en MP4: H.264 o, si no hay, AV1/VP9; sin el códec de Windows el panel puede quedar en negro.": "Vídeo en MP4: H.264 o, si no hay, AV1/VP9; sin el códec de Windows el panel puede quedar en negro.",
   "El vídeo necesita ffmpeg en el PATH; instálalo y vuelve a comprobarlo.": "El vídeo necesita ffmpeg en el PATH; instálalo y vuelve a comprobarlo.",
   "Se descargará vídeo y audio en MP4.": "Se descargará vídeo y audio en MP4.",
-  "Se descargará solo audio (m4a, mp3 o flac).": "Se descargará solo audio (m4a, mp3 o flac)."
+  "Se descargará solo audio (m4a, mp3 o flac).": "Se descargará solo audio (m4a, mp3 o flac).",
+  "Ajustes YT-DLP": "Ajustes YT-DLP",
+  "Descargar de YouTube con yt-dlp": "Descargar de YouTube con yt-dlp"
 }

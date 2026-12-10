@@ -393,7 +393,8 @@ fn ytdlp_tab(s: &State, p: &Pal) -> El {
                     ),
                 )
                 .child(
-                    outlined(p, "ytdlp-open", t!("Abrir la carpeta")).on_press(|s: &mut State| {
+                    outlined(p, "ytdlp-dir-open", t!("Abrir la carpeta")).on_press(|s: &mut State| {
+                        let _ = std::fs::create_dir_all(&s.ytdlp.dir);
                         crate::reveal(&s.ytdlp.dir, false);
                     }),
                 )

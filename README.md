@@ -14,7 +14,7 @@ stems con python-audio-separator) aún no está.
 
 - **Añadir canciones…**: elige uno o varios mp3/flac/wav/m4a o un vídeo mp4/mov. La lista muestra el
   artista/carpeta, la duración, cuántos fragmentos tiene y cuándo se añadió.
-- **Descargar con yt-dlp…**: pega la URL de una canción o de un vídeo y descárgala sin salir de la
+- **YouTube**: pega la URL de una canción o de un vídeo y descárgala sin salir de la
   app. Necesita **yt-dlp** en el `PATH`; el panel muestra la versión detectada o te lleva a
   **Ajustes → YT-DLP** para comprobarla. Elige **Solo audio** (**m4a**, **mp3** o **flac**, sin
   convertir ni ffmpeg) o **Vídeo MP4** (vídeo+audio; necesita **ffmpeg** en el `PATH`); la

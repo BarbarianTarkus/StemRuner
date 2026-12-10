@@ -665,7 +665,7 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
             row()
                 .key("ytdlp-open")
                 .role("button")
-                .label(t!("Descargar con yt-dlp…"))
+                .label(t!("Descargar de YouTube con yt-dlp"))
                 .w_full()
                 .px(12.0)
                 .py(7.0)
@@ -683,8 +683,8 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
                         s.ytdlp.check();
                     }
                 })
-                .child(text("↓").font(p.t(type_::BODY)).color(p.muted))
-                .child(text(t!("Descargar con yt-dlp…")).font(p.t(type_::BODY)).color(p.text)),
+                .child(youtube_mark(18.0))
+                .child(text("YouTube").font(p.t(type_::BODY)).color(p.text)),
         )
         .child(search)
         .child(row().w_full().gap(4.0).children(filters(&Filter::ALL, s)));
