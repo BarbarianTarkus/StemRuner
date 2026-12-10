@@ -702,9 +702,21 @@ fn ytdlp_tab(s: &State, p: &Pal) -> El {
                 ),
             ],
         ))
+        .child(
+            row().w_full().justify_start().child(
+                flat(p, "ytdlp-repo", t!("Más información en github.com/yt-dlp/yt-dlp"))
+                    .on_press(|_s: &mut State, tx: &mut Tx| {
+                        let _ = tx.open_url(crate::ytdlp::REPO_URL);
+                    }),
+            ),
+        );
+    if !found && !s.ytdlp.finding {
+        tab = tab.child(install_card(s, p));
+    }
+    tab = tab
         .child(note(
             p,
-            t!("yt-dlp debe estar instalado y en el PATH. Descárgalo de yt-dlp.github.io y vuelve a comprobarlo.").to_string(),
+            t!("yt-dlp debe estar instalado y en el PATH. Puedes instalar una copia portátil solo para StemRuner o descargarlo de su repositorio.").to_string(),
         ))
         .child(section(
             p,
@@ -785,4 +797,43 @@ fn ytdlp_tab(s: &State, p: &Pal) -> El {
         );
     }
     tab
+}
+
+/// The portable install of yt-dlp, shown only while none is found.
+fn install_card(s: &State, p: &Pal) -> El {
+    let mut rows = vec![note(
+        p,
+        t!("StemRuner descarga el yt-dlp.exe oficial de la última versión en su propia carpeta; no toca el PATH ni el resto del sistema.").to_string(),
+    )];
+    if s.ytdlp.installing {
+        rows.push(
+            row()
+                .w_full()
+                .gap(8.0)
+                .items_center()
+                .child(progress_bar(p, s.ytdlp.install_pct, 6.0))
+                .child(
+                    text(format!("{:.0}%", s.ytdlp.install_pct * 100.0))
+                        .font(p.t(CAPTION))
+                        .color(p.muted),
+                ),
+        );
+        if !s.ytdlp.install_note.is_empty() {
+            rows.push(note(p, s.ytdlp.install_note.clone()).key("ytdlp-install-note"));
+        }
+    } else {
+        rows.push(
+            row()
+                .w_full()
+                .justify_end()
+                .child(
+                    filled_button(p, "ytdlp-install", t!("Instalar yt-dlp"))
+                        .on_press(|s: &mut State| s.ytdlp.install()),
+                ),
+        );
+    }
+    if let Some(error) = &s.ytdlp.install_error {
+        rows.push(note(p, error.clone()).key("ytdlp-install-error"));
+    }
+    section(p, t!("Instalar yt-dlp").as_ref(), rows)
 }

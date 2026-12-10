@@ -15,8 +15,12 @@ stems con python-audio-separator) aún no está.
 - **Añadir canciones…**: elige uno o varios mp3/flac/wav/m4a o un vídeo mp4/mov. La lista muestra el
   artista/carpeta, la duración, cuántos fragmentos tiene y cuándo se añadió.
 - **YouTube**: pega la URL de una canción o de un vídeo y descárgala sin salir de la
-  app. Necesita **yt-dlp** en el `PATH`; el panel muestra la versión detectada o te lleva a
-  **Ajustes → YT-DLP** para comprobarla. Elige **Solo audio** (**m4a**, **mp3** o **flac**, sin
+  app. Usa el **yt-dlp** del `PATH` o, si no hay, la copia portátil de StemRuner. En
+  **Ajustes → YT-DLP** puedes comprobarlo o pulsar **Instalar yt-dlp**: descarga el
+  `yt-dlp.exe` oficial de la última versión en `%LOCALAPPDATA%\StemRuner\bin`, comprueba su
+  SHA-256 contra la lista oficial y lo valida antes de usarlo, sin tocar el `PATH` ni el
+  resto del sistema. Esa pestaña enlaza al repositorio de yt-dlp para más información. Elige
+  **Solo audio** (**m4a**, **mp3** o **flac**, sin
   convertir ni ffmpeg) o **Vídeo MP4** (vídeo+audio; necesita **ffmpeg** en el `PATH`); la
   elección se recuerda. Guarda en `Descargas\StemRuner` (se puede cambiar en esa pestaña) y lo
   añade a la biblioteca al terminar. Solo una URL por descarga. El vídeo prefiere H.264/AAC

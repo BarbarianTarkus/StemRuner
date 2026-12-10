@@ -188,7 +188,7 @@ pub(crate) fn download_panel(s: &State, p: &Pal, win_w: f32, win_h: f32) -> El {
                     Vec::new()
                 } else {
                     vec![
-                        text(t!("yt-dlp debe estar instalado y en el PATH. Descárgalo de yt-dlp.github.io y vuelve a comprobarlo."))
+                        text(t!("Falta yt-dlp: instálalo desde Ajustes → YT-DLP o ponlo en el PATH."))
                             .key("ytdlp-missing")
                             .font(p.t(type_::MONO_CAPTION))
                             .color(p.muted)

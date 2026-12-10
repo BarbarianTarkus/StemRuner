@@ -136,6 +136,44 @@ fn the_download_panel_shows_the_url_and_explains_a_missing_ytdlp() {
 }
 
 #[test]
+fn a_missing_ytdlp_offers_the_portable_install_and_the_repo() {
+    let mut rt = demo_rt();
+    rt.state.ytdlp.finding = true; // never run the real check
+    rt.frame(0.0);
+    press(
+        &mut rt,
+        "k",
+        rune::Mods {
+            ctrl: true,
+            ..Default::default()
+        },
+    );
+    click(&mut rt, "settings-tab-ytdlp");
+    // The tab's own check is held off, so no thread ever runs.
+    assert!(rt.state.ytdlp.finding);
+    rt.state.ytdlp.finding = false;
+    rt.invalidate();
+    rt.frame(0.016);
+    assert!(rt.find("ytdlp-install").is_some(), "the installer is offered");
+    assert!(rt.find("ytdlp-repo").is_some(), "the repository is linked");
+    rt.state.ytdlp.installing = true;
+    rt.state.ytdlp.install_pct = 0.5;
+    rt.state.ytdlp.install_note = "Descargando yt-dlp… 50%".into();
+    rt.invalidate();
+    rt.frame(0.016);
+    assert!(rt.find("ytdlp-install").is_none(), "no second install");
+    assert!(rt.find("ytdlp-install-note").is_some(), "progress is shown");
+    // A found yt-dlp hides the installer but keeps the link.
+    rt.state.ytdlp.installing = false;
+    rt.state.ytdlp.exe = Some(PathBuf::from("yt-dlp"));
+    rt.state.ytdlp.version = Some("2026.01.01".into());
+    rt.invalidate();
+    rt.frame(0.016);
+    assert!(rt.find("ytdlp-install").is_none());
+    assert!(rt.find("ytdlp-repo").is_some());
+}
+
+#[test]
 fn an_invalid_url_is_rejected_before_running_ytdlp() {
     let mut rt = demo_rt();
     rt.state.ytdlp.open = true;
