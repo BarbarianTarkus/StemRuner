@@ -156,17 +156,17 @@ pub(crate) enum SideTab {
     Fragments,
 }
 
-/// The settings panel's tabs: shortcuts, the interface, and yt-dlp.
+/// The settings panel's tabs: the interface, the shortcuts, and yt-dlp.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub(crate) enum SettingsTab {
     #[default]
-    Keys,
     Interface,
+    Keys,
     Ytdlp,
 }
 
 impl SettingsTab {
-    pub const ALL: [Self; 3] = [Self::Keys, Self::Interface, Self::Ytdlp];
+    pub const ALL: [Self; 3] = [Self::Interface, Self::Keys, Self::Ytdlp];
 
     pub(crate) fn key(self) -> &'static str {
         match self {

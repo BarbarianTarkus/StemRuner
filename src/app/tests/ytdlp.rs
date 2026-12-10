@@ -33,6 +33,47 @@ fn settings_tabs_switch_between_shortcuts_interface_and_ytdlp() {
 }
 
 #[test]
+fn settings_open_on_the_interface_tab() {
+    let mut rt = demo_rt();
+    rt.frame(0.0);
+    press(
+        &mut rt,
+        "k",
+        rune::Mods {
+            ctrl: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(rt.state.settings_tab, SettingsTab::Interface);
+    assert!(rt.find("theme-system").is_some(), "the interface is shown");
+    assert!(rt.find("bind-play").is_none(), "the shortcuts are not");
+}
+
+#[test]
+fn a_changed_shortcut_resets_on_its_own_row() {
+    let mut rt = demo_rt();
+    rt.state.settings.set("play", "P");
+    rt.frame(0.0);
+    press(
+        &mut rt,
+        "k",
+        rune::Mods {
+            ctrl: true,
+            ..Default::default()
+        },
+    );
+    click(&mut rt, "settings-tab-keys");
+    assert!(rt.find("bind-reset-play").is_some(), "the changed row offers it");
+    assert!(
+        rt.find("bind-reset-back").is_none(),
+        "an untouched row does not"
+    );
+    click(&mut rt, "bind-reset-play");
+    assert_eq!(rt.state.settings.binding("play"), "Espacio");
+    assert!(rt.find("bind-reset-play").is_none());
+}
+
+#[test]
 fn the_theme_row_switches_palettes_and_hides_oled_in_light() {
     let mut rt = demo_rt();
     rt.state.ytdlp.finding = true;

@@ -74,7 +74,7 @@ La biblioteca y los fragmentos se guardan en `%APPDATA%\StemRuner\library.json`;
 la interfaz, el idioma, la carpeta de descargas y el resto de ajustes, en
 `%APPDATA%\StemRuner\settings.json`.
 
-**Ajustes** (`Ctrl+K`) tiene una pestaña por ámbito: **Atajos**, **Interfaz** y **YT-DLP**.
+**Ajustes** (`Ctrl+K`) tiene una pestaña por ámbito: **Interfaz**, **Atajos** y **YT-DLP**.
 En **Interfaz** eliges el **Tema** (**Sistema**, **Claro** u **Oscuro**) y, con el tema oscuro, el
 **Modo OLED**, que cambia los fondos y paneles por negro puro.
 

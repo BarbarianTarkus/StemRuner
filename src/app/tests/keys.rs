@@ -140,6 +140,7 @@ fn space_is_recorded_while_its_row_has_focus() {
     ctrl.ctrl = true;
     press(&mut rt, "k", ctrl);
     rt.frame(0.4);
+    click(&mut rt, "settings-tab-keys");
     click(&mut rt, "bind-metro");
     assert_eq!(rt.state.capturing.as_deref(), Some("metro"));
     key(&mut rt, Key::Text(" ".into()));

@@ -137,6 +137,14 @@ pub fn key_label(name: &str) -> String {
     }
 }
 
+/// The key an action has before the user rebinds it.
+fn default_binding(action: &str) -> String {
+    ACTIONS
+        .iter()
+        .find(|(id, _, _)| *id == action)
+        .map_or_else(String::new, |(_, _, key)| (*key).to_string())
+}
+
 fn one() -> f32 {
     1.0
 }
@@ -186,13 +194,18 @@ impl Settings {
         self.keys
             .iter()
             .find(|(id, _)| id == action)
-            .map(|(_, key)| key.clone())
-            .unwrap_or_else(|| {
-                ACTIONS
-                    .iter()
-                    .find(|(id, _, _)| *id == action)
-                    .map_or_else(String::new, |(_, _, key)| (*key).to_string())
-            })
+            .map_or_else(|| default_binding(action), |(_, key)| key.clone())
+    }
+
+    /// Whether the user changed `action` away from its default key.
+    pub fn is_custom(&self, action: &str) -> bool {
+        self.binding(action) != default_binding(action)
+    }
+
+    /// Drops the change to one action, leaving the rest as they are.
+    pub fn reset_one(&mut self, action: &str) {
+        self.keys.retain(|(id, _)| id != action);
+        self.save();
     }
 
     pub fn set(&mut self, action: &str, key: &str) {
@@ -278,5 +291,18 @@ mod tests {
         assert_eq!(s.holder("forward", "p"), Some("play"));
         s.reset();
         assert_eq!(s.binding("play"), "Espacio");
+    }
+
+    #[test]
+    fn one_shortcut_can_reset_without_touching_the_others() {
+        let mut s = Settings::default();
+        s.set("play", "P");
+        s.set("metro", "N");
+        assert!(s.is_custom("play"));
+        assert!(!s.is_custom("back"));
+        s.reset_one("play");
+        assert_eq!(s.binding("play"), "Espacio");
+        assert!(!s.is_custom("play"));
+        assert_eq!(s.binding("metro"), "N", "the other binding stays");
     }
 }

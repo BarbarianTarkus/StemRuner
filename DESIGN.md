@@ -135,7 +135,8 @@ layout switch or lane reset, fragment legend, zoom, navigation strip, timestamp 
 then the lane rows (one waveform per file channel in Normal, one per stem in Multitrack),
 then the transport bar. Vertical rhythm uses an 8 px base with half- and three-quarter
 steps: row gaps of 8, list gaps of 3, workbench gaps of 10, main padding of 12, sidebar
-padding of 12. The shortcuts dialog is a 430 px centered card over a scrim.
+padding of 12. The settings dialog is a 680 px centered card over a scrim: a fixed header, a 150 px
+tab rail on the left, a scrolling body with captioned sections, and a fixed footer.
 
 ```yaml
 spacing:
@@ -147,7 +148,8 @@ spacing:
   sidebar-width: 280px
   sidebar-rail: 44px
   lane-height: 56px
-  dialog-width: 430px
+  dialog-width: 680px
+  dialog-nav: 150px
 ```
 
 ## Elevation & Depth
@@ -237,10 +239,12 @@ explicit `-dark` variants, and anything else swaps `.light.` → `.dark.` per Co
   6 × 16 px handles on the first lane), and a 2 px white playhead. The three views are
   `Detalle` (default: true asymmetric min/max envelope), `RMS` (peak halo at 30% alpha with
   a solid RMS core) and `Picos` (mirrored absolute peaks, single flat column).
-- **Dialog** — shortcuts overlay: 55% black scrim, centered 430 px card, 14 px radius,
-  `card` fill, 1 px `card-border`, 16 px padding, rows of label + binding chip
-  ("Pulsa una tecla…" while capturing), footer right-aligned "Restablecer" + active
-  "Cerrar".
+- **Dialog** — settings overlay: 55% black scrim, centered 680 px card, 14 px radius,
+  `card` fill, 1 px `card-border`. Fixed header (title + close), 150 px tab rail with
+  active pills, scrolling body of captioned sections whose rows pair a label and an
+  optional hint with a control on the right (binding chip, "Pulsa una tecla…" while
+  capturing, with a per-row reset only when changed), footer right-aligned
+  "Restablecer" (shortcuts) + active "Cerrar".
 
 ```yaml
 components:
