@@ -7,10 +7,11 @@
 <sub>Mark a bar, loop it, slow it down without touching the pitch, and practise it until it is yours.</sub>
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows-0078D4.svg)](#install)
-[![Rust](https://img.shields.io/badge/rust-2024-orange.svg)](https://www.rust-lang.org)
-[![UI](https://img.shields.io/badge/UI-Rune-8b5cf6.svg)](https://github.com/anomalyco/rune)
-[![Status](https://img.shields.io/badge/status-beta-yellow.svg)](#roadmap)
+[![Platform](https://img.shields.io/badge/platform-Windows-0078D4.svg)](#quick-start)
+
+<a href="https://opencode.ai"><picture><source srcset="https://opencode.ai/brand/badges/opencode-built-with-a-dark-20.svg" media="(prefers-color-scheme: dark)"><source srcset="https://opencode.ai/brand/badges/opencode-built-with-a-light-20.svg" media="(prefers-color-scheme: light)"><img src="https://opencode.ai/brand/badges/opencode-built-with-a-light-20.svg" alt="Built with OpenCode" height="20"></picture></a>
+<a href="https://github.com/anomalyco/opencode-rune"><img src="https://img.shields.io/badge/engine-Rune-242424?style=flat-square&labelColor=161616" alt="Engine: Rune" height="20"></a>
+<img src="https://img.shields.io/badge/backends-Metal%20%C2%B7%20DX12%20%C2%B7%20Vulkan%20%C2%B7%20WebGPU-242424?style=flat-square&labelColor=161616" alt="Backends: Metal, DX12, Vulkan, WebGPU" height="20">
 
 **[Quick Start](#quick-start)** · **[Features](#features)** · **[Stem separation](#stem-separation)** · **[Manual](MANUAL.md)** · **[Design](DESIGN.md)** · **[License](#license)**
 
@@ -163,22 +164,6 @@ src/
 locales/           es.json, en.json
 assets/            icon and screenshots
 ```
-
----
-
-## Roadmap
-
-- [x] Library, waveform, zoom and minimap
-- [x] A-B loop, merged loop of several fragments
-- [x] Pitch-preserved speed, per-fragment speed
-- [x] Named fragments with tags, cut and update
-- [x] Metronome with automatic tempo and bar detection
-- [x] Video docked and in a floating window
-- [x] YouTube download with a verified yt-dlp
-- [x] Stem separation and the multitrack mixer
-- [x] Spanish and English UI, themes, remappable shortcuts
-- [ ] Release installer signed with a real certificate instead of `devcert.pfx`
-- [ ] Manual and README in Spanish
 
 ---
 
