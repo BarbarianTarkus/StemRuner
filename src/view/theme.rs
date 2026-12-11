@@ -6,6 +6,7 @@ pub(crate) const ICON_REPEAT: &str =
     "M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3";
 pub(crate) const ICON_TRASH: &str =
     "M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6";
+pub(crate) const ICON_FOLDER: &str = "M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z";
 pub(crate) const ICON_X: &str = "M6 6l12 12M6 18L18 6";
 pub(crate) const ICON_MIN: &str = "M5 12h14";
 pub(crate) const ICON_MAX: &str = "M5 5h14v14H5Z";

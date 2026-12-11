@@ -192,7 +192,7 @@ special handling: there is nothing to reduce.
 - **Terminology:** *canción* (never "pista" or "tema"), *fragmento* (the saved span —
   never "loop", "marca", or "clip"; the loop is *bucle A-B*), *onda* (the waveform),
   *atajo* (shortcut), *Metrónomo*, *BPM*. Pick one word per concept and keep it.
-- **Button and action labels:** verb-first, naming the outcome — "Añadir canciones…",
+- **Button and action labels:** verb-first, naming the outcome — "Elegir canción o vídeo…",
   "Guardar fragmento", "Restablecer", "Cerrar". The play button is a state label, not a
   verb object: "Reproducir" / "Pausa".
 - **Empty, loading, and error states:** empty states explain what belongs there and give

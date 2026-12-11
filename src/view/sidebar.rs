@@ -674,7 +674,7 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
             row()
                 .key("add")
                 .role("button")
-                .label(t!("Añadir canciones…"))
+                .label(t!("Elegir canción o vídeo…"))
                 .w_full()
                 .px(12.0)
                 .py(9.0)
@@ -686,8 +686,13 @@ pub(crate) fn songs_tab(s: &State, p: &Pal) -> El {
                 .hover_fill(p.group)
                 .press_fill(p.group)
                 .on_press(|s: &mut State, tx: &mut Tx| crate::open_dialog(s, tx))
-                .child(text("+").font(p.t(type_::BODY)).color(p.muted))
-                .child(text(t!("Añadir canciones…")).font(p.t(type_::BODY)).color(p.text)),
+                .child(line_icon(p.muted, ICON_FOLDER).w(18.0).h(18.0))
+                .child(
+                    text(t!("Elegir canción o vídeo…"))
+                        .font(p.t(type_::BODY))
+                        .color(p.text)
+                        .truncate(),
+                ),
         )
         .child(
             row()

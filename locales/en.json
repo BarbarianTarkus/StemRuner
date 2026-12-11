@@ -110,6 +110,7 @@
   "El catálogo falló: %{last}": "The catalogue failed: %{last}",
   "El cursor debe quedar dentro del fragmento.": "The cursor must stay inside the fragment.",
   "El vídeo necesita ffmpeg en el PATH; instálalo y vuelve a comprobarlo.": "Video needs ffmpeg in PATH; install it and check again.",
+  "Elegir canción o vídeo…": "Browse file, song or video…",
   "Elegir carpeta de caché…": "Choose cache folder…",
   "Elige un modelo ya descargado": "Pick an already downloaded model",
   "Eliminar": "Delete",

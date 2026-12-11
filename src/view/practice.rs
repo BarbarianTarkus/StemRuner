@@ -39,7 +39,7 @@ pub(crate) fn empty(s: &State, p: &Pal, dark: bool) -> El {
                 .color(p.muted),
         )
         .child(
-            primary(p, "add-empty", t!("Añadir canciones…"))
+            primary(p, "add-empty", t!("Elegir canción o vídeo…"))
                 .on_press(|s: &mut State, tx: &mut Tx| crate::open_dialog(s, tx)),
         )
 }

@@ -4,7 +4,7 @@ Everything the window can do, screen by screen. For the short version see [READM
 
 ## Library
 
-- **Add songs…** picks one or more `mp3`, `flac`, `wav`, `m4a` files or a `mp4`/`m4v`/`mov`
+- **Browse file, song or video…** picks one or more `mp3`, `flac`, `wav`, `m4a` files or a `mp4`/`m4v`/`mov`
   video. Each row shows the artist folder, the duration, how many fragments the song has and
   when it was added.
 - **Drag files** from Explorer anywhere onto the window: it lights up, the files are added and
