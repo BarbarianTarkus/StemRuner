@@ -701,22 +701,14 @@ fn ytdlp_tab(s: &State, p: &Pal) -> El {
                     el(),
                 ),
             ],
-        ))
-        .child(
-            row().w_full().justify_start().child(
-                flat(p, "ytdlp-repo", t!("Más información en github.com/yt-dlp/yt-dlp"))
-                    .on_press(|_s: &mut State, tx: &mut Tx| {
-                        let _ = tx.open_url(crate::ytdlp::REPO_URL);
-                    }),
-            ),
-        );
+        ));
     if !found && !s.ytdlp.finding {
         tab = tab.child(install_card(s, p));
     }
     tab = tab
         .child(note(
             p,
-            t!("yt-dlp debe estar instalado y en el PATH. Puedes instalar una copia portátil solo para StemRuner o descargarlo de su repositorio.").to_string(),
+            t!("yt-dlp debe estar instalado y en el PATH, o puedes usar la copia portátil de StemRuner.").to_string(),
         ))
         .child(section(
             p,
@@ -825,7 +817,20 @@ fn install_card(s: &State, p: &Pal) -> El {
         rows.push(
             row()
                 .w_full()
-                .justify_end()
+                .gap(12.0)
+                .items_center()
+                .child(
+                    flat(
+                        p,
+                        "ytdlp-repo",
+                        t!("O descárgalo tú mismo desde github.com/yt-dlp/yt-dlp"),
+                    )
+                    .on_press(|_s: &mut State, tx: &mut Tx| {
+                        let _ = tx.open_url(crate::ytdlp::REPO_URL);
+                    })
+                    .grow(1.0)
+                    .min_w(0.0),
+                )
                 .child(
                     filled_button(p, "ytdlp-install", t!("Instalar yt-dlp"))
                         .on_press(|s: &mut State| s.ytdlp.install()),
@@ -835,5 +840,9 @@ fn install_card(s: &State, p: &Pal) -> El {
     if let Some(error) = &s.ytdlp.install_error {
         rows.push(note(p, error.clone()).key("ytdlp-install-error"));
     }
-    section(p, t!("Instalar yt-dlp").as_ref(), rows)
+    section(
+        p,
+        t!("Instalar yt-dlp").as_ref(),
+        vec![col().w_full().gap(8.0).py(11.0).children(rows)],
+    )
 }

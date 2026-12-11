@@ -163,14 +163,14 @@ fn a_missing_ytdlp_offers_the_portable_install_and_the_repo() {
     rt.frame(0.016);
     assert!(rt.find("ytdlp-install").is_none(), "no second install");
     assert!(rt.find("ytdlp-install-note").is_some(), "progress is shown");
-    // A found yt-dlp hides the installer but keeps the link.
+    // A found yt-dlp hides the installer and its download-it-yourself alternative.
     rt.state.ytdlp.installing = false;
     rt.state.ytdlp.exe = Some(PathBuf::from("yt-dlp"));
     rt.state.ytdlp.version = Some("2026.01.01".into());
     rt.invalidate();
     rt.frame(0.016);
     assert!(rt.find("ytdlp-install").is_none());
-    assert!(rt.find("ytdlp-repo").is_some());
+    assert!(rt.find("ytdlp-repo").is_none());
 }
 
 #[test]

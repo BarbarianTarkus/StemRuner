@@ -331,7 +331,6 @@
   "~%{need} GB · espacio desconocido": "~%{need} GB · space unknown",
   "¿Ya instalaste audio-separator con ROCm? Elige su venv.": "Already installed audio-separator with ROCm? Pick its venv.",
   "≈ %{time} · %{runs}": "≈ %{time} · %{runs}",
-  "yt-dlp debe estar instalado y en el PATH. Puedes instalar una copia portátil solo para StemRuner o descargarlo de su repositorio.": "yt-dlp must be installed and on the PATH. You can install a portable copy just for StemRuner or download it from its repository.",
   "La instalación automática solo está disponible en Windows.": "The automatic install is only available on Windows.",
   "Descargando yt-dlp…": "Downloading yt-dlp…",
   "Descargando la lista de comprobación…": "Downloading the checksum list…",
@@ -346,7 +345,8 @@
   "No se pudo calcular el hash de la descarga.": "Could not compute the download's hash.",
   "No se pudo instalar yt-dlp: %{e}": "Could not install yt-dlp: %{e}",
   "Instalar yt-dlp": "Install yt-dlp",
-  "Más información en github.com/yt-dlp/yt-dlp": "More information at github.com/yt-dlp/yt-dlp",
   "StemRuner descarga el yt-dlp.exe oficial de la última versión en su propia carpeta; no toca el PATH ni el resto del sistema.": "StemRuner downloads the official yt-dlp.exe from the latest release into its own folder; it does not touch the PATH or the rest of the system.",
-  "Falta yt-dlp: instálalo desde Ajustes → YT-DLP o ponlo en el PATH.": "yt-dlp is missing: install it from Settings → YT-DLP or add it to the PATH."
+  "Falta yt-dlp: instálalo desde Ajustes → YT-DLP o ponlo en el PATH.": "yt-dlp is missing: install it from Settings → YT-DLP or add it to the PATH.",
+  "O descárgalo tú mismo desde github.com/yt-dlp/yt-dlp": "Or download it yourself from github.com/yt-dlp/yt-dlp",
+  "yt-dlp debe estar instalado y en el PATH, o puedes usar la copia portátil de StemRuner.": "yt-dlp must be installed and on the PATH, or you can use StemRuner's portable copy."
 }
