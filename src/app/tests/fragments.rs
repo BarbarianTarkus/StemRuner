@@ -40,7 +40,7 @@ fn a_drag_asks_for_a_name_and_creates_it() {
 }
 
 #[test]
-fn clicking_a_band_selects_it_without_moving_the_cursor() {
+fn a_click_on_a_band_moves_the_cursor_and_picks_nothing() {
     let mut rt = demo_rt();
     save_demo_fragment(&mut rt);
     rt.state.a = None;
@@ -51,17 +51,26 @@ fn clicking_a_band_selects_it_without_moving_the_cursor() {
     rt.invalidate();
     rt.frame(0.016);
     click(&mut rt, "chan-band-0-0");
-    assert_eq!((rt.state.a, rt.state.b), (Some(6.0), Some(11.5)));
-    assert_eq!(rt.state.active_frag, Some(0), "the band and its chip light up");
-    assert_eq!(rt.state.playhead, head, "the cursor stays put");
-    assert!(!rt.state.looping, "picking a fragment leaves the loop alone");
-    assert!(rt.state.draft.is_none(), "picking a saved one opens no card");
+    assert!(
+        rt.state.playhead > head + 0.5,
+        "the click scrubs into the band: {}",
+        rt.state.playhead
+    );
+    assert_eq!((rt.state.a, rt.state.b), (None, None), "a click leaves A-B alone");
+    assert_eq!(rt.state.active_frag, None, "and picks no fragment");
+    assert!(!rt.state.looping, "nor touches the loop");
 }
 
 #[test]
-fn double_clicking_a_band_places_the_cursor() {
+fn double_clicking_a_band_picks_it_and_leaves_the_cursor() {
     let mut rt = demo_rt();
     save_demo_fragment(&mut rt);
+    rt.state.a = None;
+    rt.state.b = None;
+    rt.state.active_frag = None;
+    rt.invalidate();
+    rt.frame(0.016);
+    let head = rt.state.playhead;
     let (x, y) = rt.find("chan-band-0-0").unwrap();
     for _ in 0..2 {
         rt.pointer_down(x, y);
@@ -69,13 +78,44 @@ fn double_clicking_a_band_places_the_cursor() {
         rt.pointer_up(x, y);
         rt.frame(0.001);
     }
-    let at = rt.state.playhead;
-    assert!(at > 6.5 && at < 11.0, "the cursor lands in the band: {at}");
     assert_eq!(
         (rt.state.a, rt.state.b),
         (Some(6.0), Some(11.5)),
-        "the selection the first click made stays"
+        "the band becomes the selection"
     );
+    assert_eq!(rt.state.active_frag, Some(0), "the band and its chip light up");
+    assert_eq!(rt.state.playhead, head, "the cursor goes back where it was");
+    assert!(rt.state.draft.is_none(), "picking a saved one opens no card");
+    let msg = rt.state.notice.as_ref().map(|(m, _)| m.clone()).unwrap_or_default();
+    assert!(msg.contains("seleccionado"), "the notice says so: {msg}");
+}
+
+#[test]
+fn the_editing_banner_says_so_and_tunes_the_ends() {
+    let mut rt = demo_rt();
+    save_demo_fragment(&mut rt);
+    click(&mut rt, "frag-more-0");
+    click(&mut rt, "frag-menu-edit");
+    assert_eq!(rt.state.editing, Some(0));
+    assert!(rt.find("edit-banner").is_some(), "the banner names the edit");
+    assert!(rt.find("edit-a").is_some() && rt.find("edit-b").is_some());
+    // typing the exact second of A moves only the selection, not the saved fragment
+    click(&mut rt, "edit-a");
+    assert!(rt.state.tuning.is_some(), "the second becomes a field");
+    let field = rt.state.tuning.as_mut().expect("the field is open");
+    field.1.text = "4.25".to_string();
+    rt.state.commit_tune();
+    rt.invalidate();
+    rt.frame(0.016);
+    assert!((rt.state.a.unwrap() - 4.25).abs() < 1e-6, "A is exact");
+    assert_eq!(rt.state.song().unwrap().fragments[0].a, 6.0, "not saved yet");
+    assert!(rt.find("notice").is_some(), "editing says so");
+    click(&mut rt, "edit-save");
+    assert!((rt.state.song().unwrap().fragments[0].a - 4.25).abs() < 1e-6);
+    assert_eq!(rt.state.editing, None, "saving leaves the bench");
+    assert!(rt.find("edit-banner").is_none(), "and the banner goes");
+    let msg = rt.state.notice.as_ref().map(|(m, _)| m.clone()).unwrap_or_default();
+    assert!(msg.contains("actualizado"), "saving says so: {msg}");
 }
 
 #[test]

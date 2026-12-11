@@ -212,7 +212,7 @@ pub(crate) fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
         .radius(6.0)
         .fill(p.accent)
         .hover_fill(p.accent.alpha(0.85))
-        .on_press(|s: &mut State| s.save_fragment())
+        .on_press(|s: &mut State, tx: &mut Tx| s.save_fragment(tx))
         .child(text(save_glyph).font(p.t(type_::BODY)).color(Color::WHITE));
     if s.a.is_none() || s.b.is_none() {
         save = save.disabled(true);
@@ -515,10 +515,12 @@ pub(crate) fn frag_menu(s: &State, p: &Pal, i: usize) -> El {
             ),
         )
         .child(
-            menuitem(p, "frag-menu-edit", t!("Editar"), true).on_press(move |s: &mut State| {
-                s.frag_menu = None;
-                s.reveal_fragment(i);
-            }),
+            menuitem(p, "frag-menu-edit", t!("Editar"), true).on_press(
+                move |s: &mut State, tx: &mut Tx| {
+                    s.frag_menu = None;
+                    s.reveal_fragment(i, tx);
+                },
+            ),
         )
         .child(
             menuitem(p, "frag-menu-cut", t!("Cortar en el cursor"), true).on_press(

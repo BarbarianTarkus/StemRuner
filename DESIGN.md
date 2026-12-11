@@ -239,9 +239,17 @@ explicit `-dark` variants, and anything else swaps `.light.` → `.dark.` per Co
   Double-press its name to rename; a fresh selection shows a dashed "borrador" chip with the
   text being typed.
 - **Fragment band** - inside each lane's canvas the band (16% accent fill, 3 px bottom strip)
-  takes the pointer (`Cursor::Pointer`); a click selects it (A-B = its span, no cursor move,
-  no loop change) and a double click places the playhead, while its ends answer
-  `Cursor::ResizeEw` and drag that end (8 px grips, first lane left to the A-B handles).
+  takes the pointer (`Cursor::Pointer`): a click scrubs to that point, a double press picks
+  the fragment (A-B = its span, the cursor back where the click run started, no loop change),
+  and its ends answer `Cursor::ResizeEw` and drag that end (8 px grips, first lane left to
+  the A-B handles, a fragment on the bench keeps its ends).
+- **Editing banner** - a full-width bar between the overview and the fragment strip while a
+  fragment is on the bench: "✎ Editando «nombre»", the A and B seconds as small `card` chips
+  ("12.00 s") that turn into a `deep` field on press (type, Enter applies, Esc drops), the
+  span in seconds, and the filled "Actualizar" beside an ✕. `primary` at 10% fill.
+- **Notice** - one line under the header, right-aligned, `card` fill with a `primary` at 45%
+  border and a teal dot: "Fragmento «riff» seleccionado · 0:12.0–0:25.0", "Editando «riff».",
+  "«riff» guardado.". It takes no presses and goes by itself after 3 s.
 - **Name card** - 240 × 26 px, `card` fill, `primary` border, 7 px radius, sitting on the
   selection in the first lane: a name field prefilled with `Fragmento N` (first free number),
   a filled ✓ and an ✕. It opens on a drag or on marking B, takes the keyboard, creates with

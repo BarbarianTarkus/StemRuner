@@ -143,6 +143,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.stems.show_separate {
         root = root.child(separate_panel(s, &p, win_w, win_h));
     }
+    if s.notice.is_some() {
+        root = root.child(notice(s, &p));
+    }
     if let Some(i) = s.song_menu.filter(|&i| i < s.lib.songs.len()) {
         root = root.child(song_menu(s, &p, i));
     }

@@ -34,7 +34,7 @@ Unlike a media player, every control here serves repetition: the loop survives s
 | 🎧 | **Library** | mp3, flac, wav, m4a and video (mp4, m4v, mov), dragged in or picked from disk. Search, filter by fragments/stems, sort by date or artist. |
 | ▶️ | **A-B loop** | Drag to mark, grab either handle to adjust, mark A and B at the playhead, loop on drop while it plays. |
 | 🐢 | **Pitch-preserved speed** | 0.25×–2× in 0.05 steps, global across songs, remembered per fragment. |
-| ✂️ | **Named fragments** | Drag a span and the name card takes the name right there (default `Fragmento N`, Enter to create). Bands show their name over the tracks: click one to pick it, double click to place the playhead, drag its ends to reshape it. Tags, speed, cut and merge live in the sidebar. |
+| ✂️ | **Named fragments** | Drag a span and the name card takes the name right there (default `Fragmento N`, Enter to create). Bands show their name over the tracks: double click one to pick it, click to scrub, drag its ends to reshape it. Picking, editing and saving each say so, and the editing bar types A and B to the exact second. Tags, speed, cut and merge live in the sidebar. |
 | 🔍 | **Waveform workbench** | Peaks / RMS / detail rendering, zoom with the wheel, minimap of the whole song, centre-drag panning, 5.1 layout. |
 | 🥁 | **Metronome** | Click aligned to the song, 40–240 BPM, 2–7 beats per bar, automatic tempo and time-signature detection, loop gap. |
 | 🎛️ | **Stem separation** | Install a portable audio-separator environment, pick a model, split into 2, 4 or 6 stems, with GPU detection and progress. |

@@ -68,7 +68,17 @@ pub fn open_dialog(s: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn poll(s: &mut State, _dt: f64, tx: &mut Tx) -> bool {
-    let mut dirty = s.stems.poll(tx);
+    let mut dirty = false;
+    // a notice lives a few seconds and then goes by itself
+    if let Some((_, until)) = &s.notice {
+        if *until <= tx.clock() {
+            s.notice = None;
+            dirty = true;
+        } else {
+            tx.wake_at(*until);
+        }
+    }
+    dirty |= s.stems.poll(tx);
     if s.ytdlp.poll() {
         dirty = true;
     }

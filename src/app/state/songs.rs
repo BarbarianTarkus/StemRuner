@@ -52,7 +52,9 @@ impl State {
         self.active_frag = None;
         self.draft = None;
         self.renaming = None;
-        self.press_frag = None;
+        self.press_seek = false;
+        self.tuning = None;
+        self.notice = None;
         self.frag_menu_at = None;
         self.join_sel.clear();
         self.frag_filter = None;
@@ -171,7 +173,9 @@ impl State {
         self.active_frag = None;
         self.draft = None;
         self.renaming = None;
-        self.press_frag = None;
+        self.press_seek = false;
+        self.tuning = None;
+        self.notice = None;
         self.frag_menu_at = None;
         self.join_sel.clear();
         self.frag_filter = None;

@@ -1,7 +1,7 @@
 use crate::*;
 use std::sync::mpsc::Receiver;
 
-use rune::TextEdit;
+use rune::{TextEdit, Tx};
 
 use library::Library;
 
@@ -50,12 +50,16 @@ pub(crate) struct State {
     /// The fragment whose name is being typed in its own chip.
     pub renaming: Option<usize>,
     pub rename: TextEdit,
-    /// The fragment under the press that started the current waveform drag.
-    pub press_frag: Option<usize>,
-    /// Whether the pointer has moved since that press.
+    /// The cursor where the click run on the waveform started, to undo its jump on a pick.
+    pub press_head: f64,
+    /// Whether the pointer has moved since the press.
     pub drag_moved: bool,
-    /// A double press already placed the cursor, so letting go must not undo it.
+    /// A double press already picked a fragment, so letting go must do nothing.
     pub press_seek: bool,
+    /// The A (or B) second being typed in the editing banner: `true` for B.
+    pub tuning: Option<(bool, TextEdit)>,
+    /// What just happened, over the workspace, and when it goes away.
+    pub notice: Option<(String, f64)>,
     /// The key of the control that opened the fragment menu, so it anchors there.
     pub frag_menu_at: Option<String>,
     /// Saved fragments picked for the joined loop, in the order they were picked.
@@ -277,9 +281,11 @@ impl State {
             draft: None,
             renaming: None,
             rename: TextEdit::new(""),
-            press_frag: None,
+            press_head: 0.0,
             drag_moved: false,
             press_seek: false,
+            tuning: None,
+            notice: None,
             frag_menu_at: None,
             join_sel: Vec::new(),
             frag_filter: None,
@@ -336,6 +342,15 @@ impl State {
         };
         s.gap = s.settings.gap;
         s
+    }
+}
+
+impl State {
+    /// Says what just happened over the workspace, for a few seconds.
+    pub(crate) fn notice(&mut self, text: impl Into<String>, tx: &mut Tx) {
+        let until = tx.clock() + 3.0;
+        self.notice = Some((text.into(), until));
+        tx.wake_at(until);
     }
 }
 

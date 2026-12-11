@@ -54,11 +54,112 @@ pub(crate) fn tracks(s: &State, p: &Pal, dark: bool, win_w: f32) -> El {
     if s.video_on && s.video.is_some() && !s.video_float {
         card = card.child(video_dock(s, p)).child(video_splitter(p));
     }
-    card.child(overview(s, p, dark, win_w))
-        .child(el().w_full().h(1.0).fill(p.line))
-        .child(rows)
+    let mut card = card
+        .child(overview(s, p, dark, win_w))
+        .child(el().w_full().h(1.0).fill(p.line));
+    // a fragment being edited says so, with its exact A and B to type
+    if s.editing.is_some() {
+        card = card
+            .child(edit_banner(s, p))
+            .child(el().w_full().h(1.0).fill(p.line));
+    }
+    card.child(rows)
         .child(el().w_full().h(1.0).fill(p.line))
         .child(transport(s, p))
+}
+
+/// The bar that says which fragment is being edited, and its ends to type exactly.
+pub(crate) fn edit_banner(s: &State, p: &Pal) -> El {
+    let Some(i) = s.editing else { return el() };
+    let Some((name, fa, fb)) = s
+        .song()
+        .and_then(|song| song.fragments.get(i))
+        .map(|f| (f.name.clone(), f.a, f.b))
+    else {
+        return el();
+    };
+    let (a, b) = (s.a.unwrap_or(fa), s.b.unwrap_or(fb));
+    let edge = |edge_b: bool, at: f64, mark: &str| -> El {
+        let which = if edge_b { "b" } else { "a" };
+        if let Some((_, field)) = s.tuning.as_ref().filter(|(eb, _)| *eb == edge_b) {
+            return text_input(field, type_::MONO_CAPTION)
+                .key(format!("edit-tune-{which}"))
+                .label(t!("Segundo exacto"))
+                .single_line()
+                .w(70.0)
+                .px(5.0)
+                .py(2.0)
+                .radius(5.0)
+                .fill(p.deep)
+                .border(1.0, p.accent)
+                .color(p.text)
+                .on_edit_opt(|s: &mut State| s.tuning.as_mut().map(|(_, field)| field))
+                .on_submit(|s: &mut State, _tx: &mut Tx| s.commit_tune())
+                .on_escape(|s: &mut State, _tx: &mut Tx| s.cancel_tune());
+        }
+        el().key(format!("edit-{which}"))
+            .role("button")
+            .label(t!("Editar el tiempo de %{mark}", mark = mark))
+            .px(6.0)
+            .py(2.0)
+            .radius(5.0)
+            .fill(p.card)
+            .border(1.0, p.line)
+            .hover_fill(p.group)
+            .on_press(move |s: &mut State, tx: &mut Tx| {
+                s.start_tune(edge_b);
+                tx.focus_when_shown(format!("edit-tune-{which}"), true);
+            })
+            .child(
+                text(format!("{mark} {at:.2} s"))
+                    .font(p.t(type_::MONO_CAPTION))
+                    .color(p.link),
+            )
+    };
+    let mut bar = row()
+        .key("edit-banner")
+        .role("group")
+        .label(t!("Editando «%{name}»", name = name.clone()))
+        .w_full()
+        .px(10.0)
+        .py(5.0)
+        .gap(8.0)
+        .items_center()
+        .fill(p.accent.alpha(0.10))
+        .child(
+            text(format!("✎ {}", t!("Editando «%{name}»", name = name)))
+                .font(p.t(type_::LABEL))
+                .color(p.text)
+                .truncate(),
+        )
+        .child(edge(false, a, "A"))
+        .child(edge(true, b, "B"))
+        .child(
+            text(format!("· {:.2} s", (b - a).max(0.0)))
+                .font(p.t(type_::MONO_CAPTION))
+                .color(p.muted),
+        )
+        .child(el().grow(1.0));
+    bar = bar.child(
+        el().key("edit-save")
+            .role("button")
+            .label(t!("Actualizar el fragmento"))
+            .px(10.0)
+            .py(4.0)
+            .radius(6.0)
+            .fill(p.accent)
+            .hover_fill(p.accent.alpha(0.85))
+            .on_press(|s: &mut State, tx: &mut Tx| s.save_fragment(tx))
+            .child(
+                text(t!("Actualizar"))
+                    .font(p.t(type_::LABEL))
+                    .color(Color::WHITE),
+            ),
+    );
+    bar.child(
+        mini(p, "edit-cancel", "✕", &t!("Dejar de editar"))
+            .on_press(|s: &mut State| s.cancel_edit()),
+    )
 }
 
 pub(crate) fn lane_color(name: &str) -> Color {
@@ -282,7 +383,8 @@ pub(crate) fn lane_wave(
                     .h_full()
                     .cursor(Cursor::Pointer),
             );
-            if x1 - x0 >= 14.0 {
+            // the ends of the fragment on the bench stay put until Actualizar
+            if x1 - x0 >= 14.0 && s.editing != Some(n) {
                 for (left, at) in [(true, f.a), (false, f.b)] {
                     if taken(at) {
                         continue;
@@ -354,7 +456,7 @@ pub(crate) fn lane_wave(
                         Phase::Move => {
                             if let Some(from) = s.drag_from {
                                 let p = from + d.dx as f64 / w * span;
-                                move_selection_edge(s, edge_b, p);
+                                s.move_selection_edge(edge_b, p);
                             }
                         }
                         Phase::Up => {
@@ -438,8 +540,8 @@ pub(crate) fn draft_card(s: &State, p: &Pal, start: f64, span: f64) -> El {
                 .fill(p.group)
                 .border(1.0, p.line)
                 .color(p.text)
-                .on_edit(|s: &mut State| s.draft.as_mut().unwrap_or(&mut s.edit))
-                .on_submit(|s: &mut State, _tx: &mut Tx| s.save_fragment()),
+                .on_edit_opt(|s: &mut State| s.draft.as_mut())
+                .on_submit(|s: &mut State, tx: &mut Tx| s.save_fragment(tx)),
         )
         .child(
             el().key("frag-draft-create")
@@ -451,7 +553,7 @@ pub(crate) fn draft_card(s: &State, p: &Pal, start: f64, span: f64) -> El {
                 .radius(5.0)
                 .fill(p.accent)
                 .hover_fill(p.accent.alpha(0.85))
-                .on_press(|s: &mut State| s.save_fragment())
+                .on_press(|s: &mut State, tx: &mut Tx| s.save_fragment(tx))
                 .child(text("✓").font(p.t(type_::BODY)).color(Color::WHITE)),
         )
         .child(
@@ -587,7 +689,7 @@ fn name_chip(
         .fill(color.alpha(if active { 0.24 } else { 0.12 }))
         .border(1.0, color.alpha(if active { 0.6 } else { 0.26 }))
         .hover_fill(color.alpha(0.26))
-        .on_press(move |s: &mut State| s.select_fragment(n))
+        .on_press(move |s: &mut State, tx: &mut Tx| s.select_fragment(n, tx))
         .on_double_press(move |s: &mut State, tx: &mut Tx| {
             s.start_rename(n);
             tx.focus_when_shown("frag-rename", true);

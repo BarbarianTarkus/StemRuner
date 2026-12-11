@@ -104,6 +104,7 @@ pub(crate) fn header(s: &State, p: &Pal, win_w: f32) -> El {
         .map_or_else(|| t!("Sin canción").to_string(), |song| song.name());
     let folder = s.song().and_then(|song| song.folder());
     let mut head = row()
+        .key("practice-header")
         .w_full()
         .gap(10.0)
         .items_center()
@@ -186,6 +187,27 @@ pub(crate) fn header(s: &State, p: &Pal, win_w: f32) -> El {
     head
 }
 
+/// A few seconds of "what just happened", under the header.
+pub(crate) fn notice(s: &State, p: &Pal) -> El {
+    let Some((msg, _)) = &s.notice else {
+        return el();
+    };
+    row()
+        .key("notice")
+        .role("status")
+        .label(msg.clone())
+        .anchored("practice-header", Side::Bottom, Align::End, 8.0)
+        .px(11.0)
+        .py(6.0)
+        .gap(7.0)
+        .items_center()
+        .radius(8.0)
+        .fill(p.card)
+        .border(1.0, p.accent.alpha(0.45))
+        .child(dot(p.teal).w(7.0).h(7.0))
+        .child(text(msg.clone()).font(p.t(type_::LABEL)).color(p.text))
+}
+
 pub(crate) fn wave_wheel(s: &mut State, e: WheelEvent, _tx: &mut Tx) -> bool {
     if s.clip.is_none() {
         return false;
@@ -201,23 +223,6 @@ pub(crate) fn wave_wheel(s: &mut State, e: WheelEvent, _tx: &mut Tx) -> bool {
     // the wheel scrolls the song; a vertical wheel reads like a sideways one
     s.pan((e.dx + e.dy) as f64 / w * span);
     true
-}
-
-/// Moves one end of the selection, keeping the 20 ms gap the overlap checks assume.
-pub(crate) fn move_selection_edge(s: &mut State, edge_b: bool, t: f64) {
-    if edge_b {
-        if let Some(a) = s.a {
-            s.b = Some(t.max(a + 0.02));
-        }
-    } else if let Some(b) = s.b {
-        s.a = Some(t.clamp(0.0, (b - 0.02).max(0.0)));
-    }
-    // the edge of the fragment being practiced is that fragment's own edge
-    if let Some(i) = s.active_frag
-        && let Some(at) = if edge_b { s.b } else { s.a }
-    {
-        s.move_fragment_edge(i, !edge_b, at);
-    }
 }
 
 pub(crate) fn ab_drag(s: &mut State, d: &mut Drag, tx: &mut Tx) {
@@ -244,15 +249,22 @@ pub(crate) fn ab_drag(s: &mut State, d: &mut Drag, tx: &mut Tx) {
             let p = at(d.x);
             s.drag_moved = false;
             s.press_seek = false;
-            // a double press places the playback cursor and leaves the selection alone
+            // a double press picks the fragment under it and puts the cursor back where the
+            // click run started, so picking does not also scrub
             if d.clicks >= 2 {
                 s.drag_edge = None;
                 s.drag_from = None;
-                s.press_frag = None;
                 s.press_seek = true;
-                s.seek(p);
+                match s.fragment_at(p) {
+                    Some(i) => {
+                        s.seek(s.press_head);
+                        s.select_fragment(i, tx);
+                    }
+                    None => s.seek(p),
+                }
                 return;
             }
+            s.press_head = s.playhead;
             // near an edge of the selection: move that edge, do not start a new one
             let edge = match (s.a, s.b) {
                 (Some(a), Some(b)) if (p - a).abs() <= tol && (p - a).abs() <= (p - b).abs() => {
@@ -265,13 +277,12 @@ pub(crate) fn ab_drag(s: &mut State, d: &mut Drag, tx: &mut Tx) {
             // the selection is only replaced once the pointer really moves, so a click on a band
             // does not blink it away
             s.drag_from = (edge.is_none()).then_some(p);
-            s.press_frag = if edge.is_some() { None } else { s.fragment_at(p) };
         }
         Phase::Move => {
             let p = at(d.x);
             s.drag_moved = true;
             match s.drag_edge {
-                Some(edge_b) => move_selection_edge(s, edge_b, p),
+                Some(edge_b) => s.move_selection_edge(edge_b, p),
                 None => {
                     let from = s.drag_from.unwrap_or(p);
                     s.a = Some(from.min(p));
@@ -284,7 +295,6 @@ pub(crate) fn ab_drag(s: &mut State, d: &mut Drag, tx: &mut Tx) {
             let press = s.drag_from.take();
             let moved = std::mem::replace(&mut s.drag_moved, false);
             let seeked = std::mem::replace(&mut s.press_seek, false);
-            let frag = s.press_frag.take();
             if seeked {
                 return;
             }
@@ -298,17 +308,12 @@ pub(crate) fn ab_drag(s: &mut State, d: &mut Drag, tx: &mut Tx) {
                 _ => 0.0,
             };
             if !moved || span < 0.15 {
-                // a click, not a drag: a saved fragment under it selects, anywhere else jumps
-                // there, even mid-playback, like any player's scrub bar
-                match frag {
-                    Some(i) => s.select_fragment(i),
-                    None => {
-                        s.a = None;
-                        s.b = None;
-                        s.close_draft();
-                        s.seek(press.unwrap_or(s.playhead));
-                    }
-                }
+                // a click, not a drag: drop the degenerate selection and jump there, even
+                // mid-playback, like any player's scrub bar
+                s.a = None;
+                s.b = None;
+                s.close_draft();
+                s.seek(press.unwrap_or(s.playhead));
                 s.sync_engine();
                 return;
             }

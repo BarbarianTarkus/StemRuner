@@ -2,7 +2,7 @@ use super::*;
 use crate::app::files::toggle_in;
 
 impl State {
-    pub(crate) fn save_fragment(&mut self) {
+    pub(crate) fn save_fragment(&mut self, tx: &mut Tx) {
         let (Some(i), Some(a), Some(b)) = (self.index, self.a, self.b) else {
             return;
         };
@@ -31,15 +31,15 @@ impl State {
         let Some(song) = self.lib.songs.get_mut(i) else {
             return;
         };
+        let mut updated = false;
         let slot = match self.editing {
             Some(e) if e < song.fragments.len() => {
                 song.fragments[e] = fragment;
-                self.status = t!("Fragmento actualizado.").to_string();
+                updated = true;
                 e
             }
             _ => {
                 song.fragments.push(fragment);
-                self.status = t!("Fragmento guardado.").to_string();
                 song.fragments.len() - 1
             }
         };
@@ -48,8 +48,19 @@ impl State {
         self.editing = None;
         self.draft = None;
         self.renaming = None;
+        self.tuning = None;
         self.edit = TextEdit::new("");
         self.tag_edit = TextEdit::new("");
+        let name = self
+            .song()
+            .and_then(|song| song.fragments.get(slot))
+            .map_or_else(String::new, |f| f.name.clone());
+        let text = if updated {
+            t!("«%{name}» actualizado.", name = name)
+        } else {
+            t!("«%{name}» guardado.", name = name)
+        };
+        self.notice(text, tx);
     }
 
     /// "Fragmento N" with the first number nobody has taken, so deleting one never repeats a name.
@@ -89,11 +100,11 @@ impl State {
     }
 
     /// Picks a saved fragment: its span becomes the A-B selection, it lights up, nothing moves.
-    pub(crate) fn select_fragment(&mut self, i: usize) {
-        let Some((a, b)) = self
+    pub(crate) fn select_fragment(&mut self, i: usize, tx: &mut Tx) {
+        let Some((name, a, b)) = self
             .song()
             .and_then(|song| song.fragments.get(i))
-            .map(|f| (f.a, f.b))
+            .map(|f| (f.name.clone(), f.a, f.b))
         else {
             return;
         };
@@ -103,6 +114,15 @@ impl State {
         self.draft = None;
         self.renaming = None;
         self.sync_engine();
+        self.notice(
+            t!(
+                "Fragmento «%{name}» seleccionado · %{a}–%{b}",
+                name = name,
+                a = crate::view::timecode(a),
+                b = crate::view::timecode(b)
+            ),
+            tx,
+        );
     }
 
     /// The saved fragment whose span holds `t`, the last one painted when spans overlap.
@@ -153,16 +173,20 @@ impl State {
     }
 
     /// Opens the Fragments tab on this fragment, ready to change its tags or speed.
-    pub(crate) fn reveal_fragment(&mut self, i: usize) {
+    pub(crate) fn reveal_fragment(&mut self, i: usize, tx: &mut Tx) {
         self.side_tab = SideTab::Fragments;
         self.sidebar_open = true;
         // a narrow window shows the panel as a drawer; a wide one already has it
         self.sidebar_drawer = true;
-        self.edit_fragment(i);
+        self.edit_fragment(i, tx);
     }
 
     /// Moves one end of a saved fragment to `t`; the selection follows when it is the active one.
     pub(crate) fn move_fragment_edge(&mut self, i: usize, left: bool, t: f64) {
+        // a fragment on the bench keeps its ends until Actualizar
+        if self.editing == Some(i) {
+            return;
+        }
         let dur = self.duration();
         let span = self
             .index
@@ -186,7 +210,7 @@ impl State {
     }
 
     /// Loads a saved fragment into the selection, to change its A-B, speed or name and update it.
-    pub(crate) fn edit_fragment(&mut self, i: usize) {
+    pub(crate) fn edit_fragment(&mut self, i: usize, tx: &mut Tx) {
         let Some(f) = self.song().and_then(|s| s.fragments.get(i)).cloned() else {
             return;
         };
@@ -197,18 +221,69 @@ impl State {
         self.editing = Some(i);
         self.active_frag = Some(i);
         self.draft = None;
-        self.edit.text = f.name;
+        self.edit.text = f.name.clone();
         self.tag_edit.text = f.tags.join(", ");
         self.sync_engine();
-        self.status =
-            t!("Editando: mueve A o B, cambia el nombre o la velocidad y pulsa Actualizar.").to_string();
+        self.tuning = None;
+        self.notice(t!("Editando «%{name}».", name = f.name), tx);
     }
 
     pub(crate) fn cancel_edit(&mut self) {
         self.editing = None;
+        self.tuning = None;
         self.edit = TextEdit::new("");
         self.tag_edit = TextEdit::new("");
         self.status.clear();
+    }
+
+    /// Types the exact second of A (or B) in the editing banner.
+    pub(crate) fn start_tune(&mut self, edge_b: bool) {
+        let at = if edge_b { self.b } else { self.a };
+        let Some(at) = at else {
+            return;
+        };
+        let mut field = TextEdit::new(format!("{at:.2}"));
+        field.set_selection(0, field.text.len());
+        field.focused = true;
+        self.tuning = Some((edge_b, field));
+    }
+
+    /// Applies the typed second, keeping the 20 ms gap and the song's length.
+    pub(crate) fn commit_tune(&mut self) {
+        let Some((edge_b, field)) = self.tuning.take() else {
+            return;
+        };
+        let Ok(at) = field.text.trim().replace(',', ".").parse::<f64>() else {
+            return;
+        };
+        if !at.is_finite() {
+            return;
+        }
+        self.move_selection_edge(edge_b, at);
+        self.sync_engine();
+    }
+
+    pub(crate) fn cancel_tune(&mut self) {
+        self.tuning = None;
+    }
+
+    /// Moves one end of the selection, keeping the 20 ms gap the overlap checks assume.
+    pub(crate) fn move_selection_edge(&mut self, edge_b: bool, t: f64) {
+        if edge_b {
+            if let Some(a) = self.a {
+                self.b = Some(t.max(a + 0.02));
+            }
+        } else if let Some(b) = self.b {
+            self.a = Some(t.clamp(0.0, (b - 0.02).max(0.0)));
+        }
+        // the edge of the fragment being practiced is that fragment's own edge; one being
+        // edited keeps its ends until Actualizar
+        if self.editing.is_none()
+            && let Some(i) = self.active_frag
+            && let Some(at) = if edge_b { self.b } else { self.a }
+        {
+            self.move_fragment_edge(i, !edge_b, at);
+        }
     }
 
     pub(crate) fn use_fragment(&mut self, i: usize) {
