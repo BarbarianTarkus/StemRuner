@@ -37,7 +37,7 @@ Unlike a media player, every control here serves repetition: the loop survives s
 | ✂️ | **Named fragments** | Drag a span and the name card takes the name right there (default `Fragmento N`, Enter to create). Bands show their name over the tracks: double click one to pick it, click to scrub, drag its ends to reshape it. Picking, editing and saving each say so, and the editing bar types A and B to the exact second. Tags, speed, cut and merge live in the sidebar. |
 | 🔍 | **Waveform workbench** | Peaks / RMS / detail rendering, zoom with the wheel, minimap of the whole song, centre-drag panning, 5.1 layout. |
 | 🥁 | **Metronome** | Click aligned to the song, 40–240 BPM, 2–7 beats per bar, automatic tempo and time-signature detection, loop gap. |
-| 🎛️ | **Stem separation** | Install a portable audio-separator environment, pick a model, split into 2, 4 or 6 stems, with GPU detection and progress. |
+| 🎛️ | **Stem separation** | Install a portable [audio-separator](https://github.com/nomadkaraoke/python-audio-separator) environment, pick a model, split into 2, 4 or 6 stems, with GPU detection and progress. |
 | 🎚️ | **Multitrack mixer** | One lane per stem with its own wave, volume, mute and solo; the engine mixes them live. |
 | 🎬 | **Video** | Dock the video over the tracks, detach it into a floating window, minimise or maximise it; it follows every seek and loop. |
 | 🌐 | **YouTube** | Paste a URL, download audio or video with yt-dlp (installed and SHA-256 verified from inside the app). |
@@ -137,7 +137,8 @@ The app does not bundle a Python stack; it builds one next to your data the firs
 for it:
 
 1. **Set up the engine** — stem separation screen → install: a portable Python, a venv and
-   `audio-separator` with PyTorch and ONNX, inside `%LOCALAPPDATA%\StemRuner`.
+   [`audio-separator`](https://github.com/nomadkaraoke/python-audio-separator) with PyTorch and
+   ONNX, inside `%LOCALAPPDATA%\StemRuner`.
 2. **Pick a model** — Demucs (2/4/6 stems), MDX23C and BS-Roformer, with an estimate of load
    and time for your hardware.
 3. **Separate** — progress and logs stream into the panel; the stems land in the song's folder
@@ -190,6 +191,23 @@ assets/            icon and screenshots
 3. Run `cargo test` and `cargo run` before pushing; open the PR with what changed and why.
 
 ---
+
+## Acknowledgements
+
+StemRuner is mostly glue around other people's work. Thank you:
+
+| Project | Used for |
+| --- | --- |
+| [Rune](https://github.com/anomalyco/rune) | The native GPU UI, its headless renderer and the window. |
+| [audio-separator](https://github.com/nomadkaraoke/python-audio-separator) | The stem separation engine the app installs and drives. |
+| [PyTorch](https://pytorch.org) · [ONNX Runtime](https://onnxruntime.ai) | Running the separation models on CPU or GPU. |
+| [Demucs](https://github.com/adefossez/demucs) · MDX23C · BS-Roformer | The separation models themselves, packaged by [audio-separator](https://github.com/nomadkaraoke/python-audio-separator). |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Downloading audio and video from a URL. |
+| [cpal](https://github.com/RustAudio/cpal) | The WASAPI output stream on Windows. |
+| [signalsmith-stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) | Pitch-preserved speed changes. |
+| [symphonia](https://github.com/pdeljanov/Symphonia) | Decoding mp3, flac, wav and m4a. |
+| [rust-i18n](https://github.com/longbridge/rust-i18n) · [sys-locale](https://github.com/1Password/sys-locale) | Spanish and English, chosen from the system at first run. |
+| [winapp CLI](https://github.com/microsoft/winappcli) | Building and signing the MSIX installer. |
 
 ## License
 
