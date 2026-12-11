@@ -47,6 +47,22 @@ Unlike a media player, every control here serves repetition: the loop survives s
 
 ## Quick Start
 
+**[Download StemRuner.msix](https://github.com/BarbarianTarkus/StemRuner/releases/latest/download/StemRuner.msix)** (latest release) and open it. Requires Windows 10 1809 or later.
+
+Windows warns that the publisher is untrusted — accept it and the app installs. To skip the
+warning, trust the release certificate once, as administrator, then install:
+
+```powershell
+certutil -addstore TrustedPeople StemRuner-dev.cer   # from the latest release
+Add-AppxPackage StemRuner.msix
+```
+
+Inside the MSIX, `%APPDATA%\StemRuner` is redirected into the package's local store; the
+library and settings live at `%LOCALAPPDATA%\Packages\...` from then on.
+
+<details>
+<summary><b>Build from source</b></summary>
+
 ```sh
 git clone https://github.com/BarbarianTarkus/StemRuner.git
 cd StemRuner
@@ -56,8 +72,10 @@ cargo run
 Needs Windows and a Rust toolchain with edition 2024 (1.85+). The first build compiles Rune
 from the pinned revision, so it takes a while; after that `cargo run` starts in seconds.
 
+</details>
+
 <details>
-<summary><b>Install the packaged app (MSIX)</b></summary>
+<summary><b>Build the MSIX installer</b></summary>
 
 `package.ps1` builds the release binary, generates the manifest, updates the tile art from
 `assets/icon.svg` and signs `release\StemRuner.msix` with the development certificate.
@@ -68,9 +86,6 @@ powershell -ExecutionPolicy Bypass -File package.ps1
 winapp cert install devcert.pfx          # once per machine, as administrator
 Add-AppxPackage release\StemRuner.msix
 ```
-
-Inside the MSIX, `%APPDATA%\StemRuner` is redirected into the package's local store; the
-library and settings live at `%LOCALAPPDATA%\Packages\...` from then on.
 
 </details>
 
