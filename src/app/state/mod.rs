@@ -43,6 +43,21 @@ pub(crate) struct State {
     pub edit: TextEdit,
     /// The tags typed for the fragment being saved, separated by commas.
     pub tag_edit: TextEdit,
+    /// The fragment picked in the tracks view: its band and its name chip light up.
+    pub active_frag: Option<usize>,
+    /// The name card over a fresh selection, its field prefilled; `None` when it is closed.
+    pub draft: Option<TextEdit>,
+    /// The fragment whose name is being typed in its own chip.
+    pub renaming: Option<usize>,
+    pub rename: TextEdit,
+    /// The fragment under the press that started the current waveform drag.
+    pub press_frag: Option<usize>,
+    /// Whether the pointer has moved since that press.
+    pub drag_moved: bool,
+    /// A double press already placed the cursor, so letting go must not undo it.
+    pub press_seek: bool,
+    /// The key of the control that opened the fragment menu, so it anchors there.
+    pub frag_menu_at: Option<String>,
     /// Saved fragments picked for the joined loop, in the order they were picked.
     pub join_sel: Vec<usize>,
     /// The tag the strip filters by; `None` shows them all.
@@ -258,6 +273,14 @@ impl State {
             editing: None,
             edit: TextEdit::new(""),
             tag_edit: TextEdit::new(""),
+            active_frag: None,
+            draft: None,
+            renaming: None,
+            rename: TextEdit::new(""),
+            press_frag: None,
+            drag_moved: false,
+            press_seek: false,
+            frag_menu_at: None,
             join_sel: Vec::new(),
             frag_filter: None,
             frag_query: TextEdit::new(""),

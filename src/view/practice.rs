@@ -212,6 +212,12 @@ pub(crate) fn move_selection_edge(s: &mut State, edge_b: bool, t: f64) {
     } else if let Some(b) = s.b {
         s.a = Some(t.clamp(0.0, (b - 0.02).max(0.0)));
     }
+    // the edge of the fragment being practiced is that fragment's own edge
+    if let Some(i) = s.active_frag
+        && let Some(at) = if edge_b { s.b } else { s.a }
+    {
+        s.move_fragment_edge(i, !edge_b, at);
+    }
 }
 
 pub(crate) fn ab_drag(s: &mut State, d: &mut Drag, tx: &mut Tx) {
@@ -236,6 +242,17 @@ pub(crate) fn ab_drag(s: &mut State, d: &mut Drag, tx: &mut Tx) {
         // the selection can be drawn while the song plays; letting go keeps playing
         Phase::Down => {
             let p = at(d.x);
+            s.drag_moved = false;
+            s.press_seek = false;
+            // a double press places the playback cursor and leaves the selection alone
+            if d.clicks >= 2 {
+                s.drag_edge = None;
+                s.drag_from = None;
+                s.press_frag = None;
+                s.press_seek = true;
+                s.seek(p);
+                return;
+            }
             // near an edge of the selection: move that edge, do not start a new one
             let edge = match (s.a, s.b) {
                 (Some(a), Some(b)) if (p - a).abs() <= tol && (p - a).abs() <= (p - b).abs() => {
@@ -245,16 +262,14 @@ pub(crate) fn ab_drag(s: &mut State, d: &mut Drag, tx: &mut Tx) {
                 _ => None,
             };
             s.drag_edge = edge;
-            if edge.is_some() {
-                s.drag_from = None;
-            } else {
-                s.drag_from = Some(p);
-                s.a = Some(p);
-                s.b = Some(p);
-            }
+            // the selection is only replaced once the pointer really moves, so a click on a band
+            // does not blink it away
+            s.drag_from = (edge.is_none()).then_some(p);
+            s.press_frag = if edge.is_some() { None } else { s.fragment_at(p) };
         }
         Phase::Move => {
             let p = at(d.x);
+            s.drag_moved = true;
             match s.drag_edge {
                 Some(edge_b) => move_selection_edge(s, edge_b, p),
                 None => {
@@ -266,28 +281,46 @@ pub(crate) fn ab_drag(s: &mut State, d: &mut Drag, tx: &mut Tx) {
         }
         Phase::Up => {
             let grabbed = s.drag_edge.take().is_some();
-            s.drag_from = None;
+            let press = s.drag_from.take();
+            let moved = std::mem::replace(&mut s.drag_moved, false);
+            let seeked = std::mem::replace(&mut s.press_seek, false);
+            let frag = s.press_frag.take();
+            if seeked {
+                return;
+            }
             if grabbed {
+                s.lib.save();
                 s.sync_engine();
                 return;
             }
-            let (Some(a), Some(b)) = (s.a, s.b) else {
-                return;
+            let span = match (s.a, s.b) {
+                (Some(a), Some(b)) => b - a,
+                _ => 0.0,
             };
-            if b - a < 0.15 {
-                // a click, not a drag: drop the degenerate selection and jump there,
-                // even mid-playback, like any player's scrub bar
-                s.a = None;
-                s.b = None;
-                s.seek(a);
+            if !moved || span < 0.15 {
+                // a click, not a drag: a saved fragment under it selects, anywhere else jumps
+                // there, even mid-playback, like any player's scrub bar
+                match frag {
+                    Some(i) => s.select_fragment(i),
+                    None => {
+                        s.a = None;
+                        s.b = None;
+                        s.close_draft();
+                        s.seek(press.unwrap_or(s.playhead));
+                    }
+                }
+                s.sync_engine();
+                return;
             }
+            // a fresh stretch asks for a name right where it was drawn
+            s.open_draft();
             s.sync_engine();
         }
     }
 }
 
-pub(crate) fn mini(p: &Pal, key: &str, glyph: &str, name: &str) -> El {
-    el().key(key.to_string())
+pub(crate) fn mini(p: &Pal, key: impl Into<String>, glyph: &str, name: &str) -> El {
+    el().key(key)
         .role("button")
         .label(name.to_string())
         .w(18.0)

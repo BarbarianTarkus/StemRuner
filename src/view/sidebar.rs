@@ -417,7 +417,10 @@ pub(crate) fn fragment_row(s: &State, p: &Pal, dark: bool, i: usize, f: &library
             },
         )
         .hover_fill(p.group)
-        .on_secondary_press(move |s: &mut State, _, _| s.frag_menu = Some(i))
+        .on_secondary_press(move |s: &mut State, _, _| {
+            s.frag_menu = Some(i);
+            s.frag_menu_at = Some(format!("frag-more-{i}"));
+        })
         .child(
             tick(
                 p,
@@ -455,7 +458,10 @@ pub(crate) fn fragment_row(s: &State, p: &Pal, dark: bool, i: usize, f: &library
         )
         .child(
             icon(p, format!("frag-more-{i}"), "⋮", t!("Acciones del fragmento"))
-                .on_press(move |s: &mut State| s.frag_menu = Some(i)),
+                .on_press(move |s: &mut State| {
+                    s.frag_menu = Some(i);
+                    s.frag_menu_at = Some(format!("frag-more-{i}"));
+                }),
         )
 }
 
@@ -471,11 +477,21 @@ pub(crate) fn frag_menu(s: &State, p: &Pal, i: usize) -> El {
         return el();
     };
     let cut_at = cut_point(s.playhead, f.a, f.b);
+    let anchor = s
+        .frag_menu_at
+        .clone()
+        .unwrap_or_else(|| format!("frag-more-{i}"));
+    // the strip's ⋯ hangs the menu below it; the sidebar's opens into the workbench
+    let side = if anchor.starts_with("frag-strip") {
+        Side::Bottom
+    } else {
+        Side::Left
+    };
     let panel = col()
         .key("frag-menu")
         .role("menu")
         .label(f.name.clone())
-        .anchored(format!("frag-more-{i}"), Side::Left, Align::Start, 6.0)
+        .anchored(anchor, side, Align::Start, 6.0)
         .w(220.0)
         .padding(6.0)
         .gap(2.0)
@@ -489,9 +505,19 @@ pub(crate) fn frag_menu(s: &State, p: &Pal, i: usize) -> El {
             }),
         )
         .child(
+            menuitem(p, "frag-menu-rename", t!("Renombrar"), true).on_press(
+                move |s: &mut State, tx: &mut Tx| {
+                    s.frag_menu = None;
+                    s.active_frag = Some(i);
+                    s.start_rename(i);
+                    tx.focus_when_shown("frag-rename", true);
+                },
+            ),
+        )
+        .child(
             menuitem(p, "frag-menu-edit", t!("Editar"), true).on_press(move |s: &mut State| {
                 s.frag_menu = None;
-                s.edit_fragment(i);
+                s.reveal_fragment(i);
             }),
         )
         .child(

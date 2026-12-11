@@ -1,5 +1,191 @@
 use super::*;
 
+/// Drags across the first lane's wave, in points from its centre.
+fn drag_wave(rt: &mut Runtime<State>, from: f32, to: f32) {
+    let (x, y) = rt.find("chan-wave-0").unwrap();
+    rt.pointer_down(x + from, y);
+    rt.pointer_move(x + from * 0.5, y);
+    rt.pointer_move(x + to, y);
+    rt.pointer_up(x + to, y);
+    rt.frame(0.016);
+}
+
+/// Saves the demo A-B (6.0–11.5) as the first fragment.
+fn save_demo_fragment(rt: &mut Runtime<State>) {
+    rt.frame(0.0);
+    click(rt, "save-fragment");
+    rt.invalidate();
+    rt.frame(0.016);
+}
+
+#[test]
+fn a_drag_asks_for_a_name_and_creates_it() {
+    let mut rt = demo_rt();
+    rt.frame(0.0);
+    drag_wave(&mut rt, -100.0, 120.0);
+    let field = rt.state.draft.as_ref().expect("the card asks for a name");
+    assert_eq!(field.text, "Fragmento 1", "it comes prefilled");
+    assert!(field.focused, "and takes the keyboard");
+    assert!(rt.find("frag-draft").is_some(), "the card sits on the selection");
+    assert!(
+        rt.state.song().unwrap().fragments.is_empty(),
+        "nothing is saved until Enter"
+    );
+    click(&mut rt, "frag-draft-create");
+    let song = rt.state.song().unwrap();
+    assert_eq!(song.fragments.len(), 1);
+    assert_eq!(song.fragments[0].name, "Fragmento 1");
+    assert!(rt.state.draft.is_none(), "the card closes");
+    assert_eq!(rt.state.active_frag, Some(0), "the new fragment is picked");
+}
+
+#[test]
+fn clicking_a_band_selects_it_without_moving_the_cursor() {
+    let mut rt = demo_rt();
+    save_demo_fragment(&mut rt);
+    rt.state.a = None;
+    rt.state.b = None;
+    rt.state.active_frag = None;
+    rt.state.looping = false;
+    let head = rt.state.playhead;
+    rt.invalidate();
+    rt.frame(0.016);
+    click(&mut rt, "chan-band-0-0");
+    assert_eq!((rt.state.a, rt.state.b), (Some(6.0), Some(11.5)));
+    assert_eq!(rt.state.active_frag, Some(0), "the band and its chip light up");
+    assert_eq!(rt.state.playhead, head, "the cursor stays put");
+    assert!(!rt.state.looping, "picking a fragment leaves the loop alone");
+    assert!(rt.state.draft.is_none(), "picking a saved one opens no card");
+}
+
+#[test]
+fn double_clicking_a_band_places_the_cursor() {
+    let mut rt = demo_rt();
+    save_demo_fragment(&mut rt);
+    let (x, y) = rt.find("chan-band-0-0").unwrap();
+    for _ in 0..2 {
+        rt.pointer_down(x, y);
+        rt.frame(0.001);
+        rt.pointer_up(x, y);
+        rt.frame(0.001);
+    }
+    let at = rt.state.playhead;
+    assert!(at > 6.5 && at < 11.0, "the cursor lands in the band: {at}");
+    assert_eq!(
+        (rt.state.a, rt.state.b),
+        (Some(6.0), Some(11.5)),
+        "the selection the first click made stays"
+    );
+}
+
+#[test]
+fn dragging_a_fragment_end_moves_it() {
+    let mut rt = demo_rt();
+    save_demo_fragment(&mut rt);
+    // move A-B off the fragment's end so its handle leaves the grip free
+    rt.state.a = Some(1.0);
+    rt.state.b = Some(2.0);
+    rt.invalidate();
+    rt.frame(0.016);
+    let (x, y) = rt.find("chan-grip-b-0-0").expect("the right end is grabbable");
+    rt.pointer_down(x, y);
+    rt.pointer_move(x + 40.0, y);
+    rt.pointer_up(x + 40.0, y);
+    rt.frame(0.016);
+    let b = rt.state.song().unwrap().fragments[0].b;
+    assert!(b > 11.6, "the end followed the pointer: {b}");
+    assert_eq!(rt.state.song().unwrap().fragments[0].a, 6.0, "A stays");
+}
+
+#[test]
+fn moving_the_selection_edge_of_a_picked_fragment_moves_the_fragment() {
+    let mut rt = demo_rt();
+    save_demo_fragment(&mut rt);
+    assert_eq!(rt.state.active_frag, Some(0));
+    let ([wx, _, w, _], _) = rt.presented("chan-wave-0").unwrap();
+    let (_, y) = rt.find("chan-wave-0").unwrap();
+    let (start, span) = rt.state.view_range();
+    let x_b = wx + (((11.5 - start) / span) as f32) * w;
+    rt.pointer_down(x_b, y);
+    rt.pointer_move(x_b + 40.0, y);
+    rt.pointer_up(x_b + 40.0, y);
+    rt.frame(0.016);
+    assert!(
+        rt.state.song().unwrap().fragments[0].b > 11.6,
+        "the saved end followed the selection edge"
+    );
+}
+
+#[test]
+fn the_strip_shows_each_name_and_offers_its_actions() {
+    let mut rt = demo_rt();
+    save_demo_fragment(&mut rt);
+    assert!(rt.find("frag-strip").is_some(), "the names sit over the lanes");
+    assert!(rt.find("frag-name-0").is_some(), "the chip carries the name");
+    assert!(
+        rt.find("frag-strip-play-0").is_some(),
+        "the picked fragment offers its actions"
+    );
+    click(&mut rt, "frag-strip-more-0");
+    assert_eq!(rt.state.frag_menu, Some(0), "the chip opens the fragment menu");
+}
+
+#[test]
+fn a_new_name_skips_numbers_already_taken() {
+    let mut rt = demo_rt();
+    rt.frame(0.0);
+    let frag = |name: &str| library::Fragment {
+        name: name.into(),
+        a: 0.0,
+        b: 1.0,
+        speed: 1.0,
+        tags: Vec::new(),
+    };
+    rt.state.lib.songs[0].fragments = vec![frag("Fragmento 1"), frag("Fragmento 3")];
+    assert_eq!(rt.state.next_fragment_name(), "Fragmento 2");
+    rt.state.lib.songs[0].fragments.clear();
+    assert_eq!(rt.state.next_fragment_name(), "Fragmento 1");
+}
+
+#[test]
+fn the_pointer_says_select_over_a_band_and_resize_on_its_ends() {
+    let mut rt = demo_rt();
+    save_demo_fragment(&mut rt);
+    rt.state.a = Some(1.0);
+    rt.state.b = Some(2.0);
+    rt.invalidate();
+    rt.frame(0.016);
+    let (bx, by) = rt.find("chan-band-0-0").unwrap();
+    rt.pointer_move(bx, by);
+    rt.frame(0.016);
+    assert_eq!(rt.cursor(), rune::Cursor::Pointer, "a band can be picked");
+    let (gx, gy) = rt.find("chan-grip-b-0-0").unwrap();
+    rt.pointer_move(gx, gy);
+    rt.frame(0.016);
+    assert_eq!(rt.cursor(), rune::Cursor::ResizeEw, "an end can be dragged");
+}
+
+#[test]
+fn a_double_click_on_the_name_renames_it() {
+    let mut rt = demo_rt();
+    save_demo_fragment(&mut rt);
+    rt.state.active_frag = None;
+    rt.invalidate();
+    rt.frame(0.016);
+    let (x, y) = rt.find("frag-name-0").unwrap();
+    for _ in 0..2 {
+        rt.pointer_down(x, y);
+        rt.frame(0.001);
+        rt.pointer_up(x, y);
+        rt.frame(0.001);
+    }
+    assert_eq!(rt.state.renaming, Some(0), "the name turns into a field");
+    assert!(rt.find("frag-rename").is_some());
+    rt.state.rename.text = "riff".to_string();
+    rt.state.commit_rename();
+    assert_eq!(rt.state.song().unwrap().fragments[0].name, "riff");
+}
+
 #[test]
 fn saving_a_fragment_puts_it_in_the_strip() {
     let mut rt = demo_rt();

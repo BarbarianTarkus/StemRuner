@@ -70,6 +70,10 @@ impl State {
         self.b = Some(self.playhead);
         self.order_marks();
         self.sync_engine();
+        // a finished A-B asks what to call it, unless one is being reshaped
+        if self.a.is_some() && self.editing.is_none() {
+            self.open_draft();
+        }
     }
 
     /// Keeps A before B when the two marks cross, so the region is always the span between them.

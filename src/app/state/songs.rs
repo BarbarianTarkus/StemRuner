@@ -49,6 +49,11 @@ impl State {
         self.drag_from = None;
         self.drag_edge = None;
         self.editing = None;
+        self.active_frag = None;
+        self.draft = None;
+        self.renaming = None;
+        self.press_frag = None;
+        self.frag_menu_at = None;
         self.join_sel.clear();
         self.frag_filter = None;
         self.tag_edit = TextEdit::new("");
@@ -163,6 +168,11 @@ impl State {
         self.drag_from = None;
         self.drag_edge = None;
         self.editing = None;
+        self.active_frag = None;
+        self.draft = None;
+        self.renaming = None;
+        self.press_frag = None;
+        self.frag_menu_at = None;
         self.join_sel.clear();
         self.frag_filter = None;
         self.playhead = 0.0;

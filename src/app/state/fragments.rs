@@ -9,12 +9,15 @@ impl State {
         if b - a < 0.05 {
             return;
         }
-        let typed = self.edit.text.trim().to_string();
-        let Some(song) = self.lib.songs.get_mut(i) else {
-            return;
-        };
+        let typed = self
+            .draft
+            .as_ref()
+            .unwrap_or(&self.edit)
+            .text
+            .trim()
+            .to_string();
         let name = if typed.is_empty() {
-            t!("Fragmento %{n}", n = song.fragments.len() + 1).to_string()
+            self.next_fragment_name()
         } else {
             typed
         };
@@ -25,20 +28,161 @@ impl State {
             speed: self.speed,
             tags: library::parse_tags(&self.tag_edit.text),
         };
-        match self.editing {
+        let Some(song) = self.lib.songs.get_mut(i) else {
+            return;
+        };
+        let slot = match self.editing {
             Some(e) if e < song.fragments.len() => {
                 song.fragments[e] = fragment;
                 self.status = t!("Fragmento actualizado.").to_string();
+                e
             }
             _ => {
                 song.fragments.push(fragment);
                 self.status = t!("Fragmento guardado.").to_string();
+                song.fragments.len() - 1
             }
-        }
+        };
+        self.active_frag = Some(slot);
         self.lib.save();
         self.editing = None;
+        self.draft = None;
+        self.renaming = None;
         self.edit = TextEdit::new("");
         self.tag_edit = TextEdit::new("");
+    }
+
+    /// "Fragmento N" with the first number nobody has taken, so deleting one never repeats a name.
+    pub(crate) fn next_fragment_name(&self) -> String {
+        let name = |n: usize| t!("Fragmento %{n}", n = n).to_string();
+        let song = self.song();
+        let taken = |n: usize| {
+            let candidate = name(n);
+            song.is_some_and(|s| s.fragments.iter().any(|f| f.name.trim() == candidate))
+        };
+        let n = (1..usize::MAX).find(|&n| !taken(n)).unwrap_or(1);
+        name(n)
+    }
+
+    /// Asks for a name over the selection the drag just drew, prefilled for a quick Enter.
+    pub(crate) fn open_draft(&mut self) {
+        let (Some(a), Some(b)) = (self.a, self.b) else {
+            return;
+        };
+        if self.song().is_none() || b - a < 0.05 {
+            return;
+        }
+        // a fresh stretch is a new fragment: it must not overwrite the one being edited
+        self.editing = None;
+        self.renaming = None;
+        if self.draft.is_none() {
+            let name = self.next_fragment_name();
+            let mut field = TextEdit::new(name);
+            field.set_selection(0, field.text.len());
+            field.focused = true;
+            self.draft = Some(field);
+        }
+    }
+
+    pub(crate) fn close_draft(&mut self) {
+        self.draft = None;
+    }
+
+    /// Picks a saved fragment: its span becomes the A-B selection, it lights up, nothing moves.
+    pub(crate) fn select_fragment(&mut self, i: usize) {
+        let Some((a, b)) = self
+            .song()
+            .and_then(|song| song.fragments.get(i))
+            .map(|f| (f.a, f.b))
+        else {
+            return;
+        };
+        self.a = Some(a);
+        self.b = Some(b);
+        self.active_frag = Some(i);
+        self.draft = None;
+        self.renaming = None;
+        self.sync_engine();
+    }
+
+    /// The saved fragment whose span holds `t`, the last one painted when spans overlap.
+    pub(crate) fn fragment_at(&self, t: f64) -> Option<usize> {
+        self.song()
+            .and_then(|song| song.fragments.iter().rposition(|f| f.a <= t && t <= f.b))
+    }
+
+    /// Types a fragment's name in its own chip.
+    pub(crate) fn start_rename(&mut self, i: usize) {
+        let Some((name, a, b)) = self
+            .song()
+            .and_then(|song| song.fragments.get(i))
+            .map(|f| (f.name.clone(), f.a, f.b))
+        else {
+            return;
+        };
+        self.reveal_span(a, b);
+        let mut field = TextEdit::new(name);
+        field.set_selection(0, field.text.len());
+        self.rename = field;
+        self.renaming = Some(i);
+    }
+
+    pub(crate) fn commit_rename(&mut self) {
+        let Some(i) = self.renaming else {
+            return;
+        };
+        let name = self.rename.text.trim().to_string();
+        let mut changed = false;
+        if !name.is_empty()
+            && let Some(song) = self.index.and_then(|idx| self.lib.songs.get_mut(idx))
+            && let Some(f) = song.fragments.get_mut(i)
+        {
+            f.name = name;
+            changed = true;
+        }
+        if changed {
+            self.lib.save();
+        }
+        self.renaming = None;
+        self.rename = TextEdit::new("");
+    }
+
+    pub(crate) fn cancel_rename(&mut self) {
+        self.renaming = None;
+        self.rename = TextEdit::new("");
+    }
+
+    /// Opens the Fragments tab on this fragment, ready to change its tags or speed.
+    pub(crate) fn reveal_fragment(&mut self, i: usize) {
+        self.side_tab = SideTab::Fragments;
+        self.sidebar_open = true;
+        // a narrow window shows the panel as a drawer; a wide one already has it
+        self.sidebar_drawer = true;
+        self.edit_fragment(i);
+    }
+
+    /// Moves one end of a saved fragment to `t`; the selection follows when it is the active one.
+    pub(crate) fn move_fragment_edge(&mut self, i: usize, left: bool, t: f64) {
+        let dur = self.duration();
+        let span = self
+            .index
+            .and_then(|idx| self.lib.songs.get_mut(idx))
+            .and_then(|song| song.fragments.get_mut(i))
+            .map(|f| {
+                if left {
+                    f.a = t.clamp(0.0, (f.b - 0.05).max(0.0));
+                } else {
+                    f.b = t.clamp(f.a + 0.05, dur.max(f.a + 0.05));
+                }
+                (f.a, f.b)
+            });
+        if let Some((a, b)) = span
+            && self.active_frag == Some(i)
+        {
+            self.a = Some(a);
+            self.b = Some(b);
+            self.sync_engine();
+        }
     }
 
     /// Loads a saved fragment into the selection, to change its A-B, speed or name and update it.
@@ -51,6 +195,8 @@ impl State {
         self.looping = true;
         self.focus_range(f.a, f.b);
         self.editing = Some(i);
+        self.active_frag = Some(i);
+        self.draft = None;
         self.edit.text = f.name;
         self.tag_edit.text = f.tags.join(", ");
         self.sync_engine();
@@ -73,6 +219,8 @@ impl State {
         self.b = Some(f.b);
         self.looping = true;
         self.focus_range(f.a, f.b);
+        self.active_frag = Some(i);
+        self.draft = None;
         self.seek(f.a);
         self.ensure_engine();
         self.sync_engine();
@@ -93,6 +241,16 @@ impl State {
         match self.editing {
             Some(e) if e == i => self.cancel_edit(),
             Some(e) if e > i => self.editing = Some(e - 1),
+            _ => {}
+        }
+        match self.active_frag {
+            Some(a) if a == i => self.active_frag = None,
+            Some(a) if a > i => self.active_frag = Some(a - 1),
+            _ => {}
+        }
+        match self.renaming {
+            Some(r) if r == i => self.cancel_rename(),
+            Some(r) if r > i => self.renaming = Some(r - 1),
             _ => {}
         }
         self.frag_sel.retain(|&j| j != i);
@@ -173,6 +331,8 @@ impl State {
         self.lib.save();
         self.join_sel.clear();
         self.editing = None;
+        self.active_frag = None;
+        self.renaming = None;
         self.edit = TextEdit::new("");
         self.tag_edit = TextEdit::new("");
         let secs = self
@@ -184,9 +344,7 @@ impl State {
 
     /// The saved fragment the cursor is inside, if any.
     pub(crate) fn fragment_at_cursor(&self) -> Option<usize> {
-        let t = self.playhead;
-        self.song()
-            .and_then(|s| s.fragments.iter().position(|f| f.a < t && t < f.b))
+        self.fragment_at(self.playhead)
     }
 
     /// Cuts the fragment under the cursor in two, at the cursor.
@@ -247,6 +405,12 @@ impl State {
         {
             self.editing = Some(e + 1);
         }
+        if let Some(a) = self.active_frag
+            && a > i
+        {
+            self.active_frag = Some(a + 1);
+        }
+        self.renaming = None;
         self.lib.save();
         self.status = t!("Fragmento partido en %{secs} s.", secs = format!("{at:.1}")).to_string();
     }
@@ -285,6 +449,7 @@ impl State {
         self.looping = true;
         self.focus_range(a, b);
         self.seek(a);
+        self.draft = None;
         self.sync_engine();
         if !self.playing {
             self.play_pause();

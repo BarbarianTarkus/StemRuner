@@ -221,15 +221,31 @@ explicit `-dark` variants, and anything else swaps `.light.` → `.dark.` per Co
   button, search, filter chips (`Todas`, `Con frag.`, `Con stems`, `Sin stems`) and dense song rows with a selection tick and a
   "⋮" menu. Fragments tab: compact save form (name, tags, selection), search, tag chips,
   and dense fragment rows. Selecting rows swaps in a bulk bar ("N seleccionados" + clear +
-  the allowed actions); the ⋮ key or a right click opens the row menu.
+  the allowed actions); the ⋮ key or a right click opens the row menu. Naming a fragment
+  needs no trip here: drag on the wave and the name card takes the keystrokes.
 - **Fragment row** — sidebar list item, 6 px radius, padding 8 × 6: tick, 3 px accent bar,
   name with tag badges over a mono-caption detail line
   (`0:12.3 – 0:25.0 · 12.7 s · 0.75×`), play and "⋮" icons. Hover: `hover`.
 - **Lane row** — grows to fill the card, 56 px minimum: a 210 px control strip (color dot, lane name, status, volume
   slider, M and S toggles) beside the lane's waveform canvas. Normal lanes are the file's
   real channels (L/R, or six for 5.1); Multitrack lanes are the separated stems.
-- **Text input** — fragment-name and tag fields: `control-track` fill, 8 px radius,
+- **Text input** - fragment-name and tag fields: `control-track` fill, 8 px radius,
   padding 8 × 4, body type, secondary placeholder.
+- **Fragment strip** - a 21 px row over the lanes, under the "FRAGMENTOS" gutter caption and
+  held at the top while the lanes scroll: one chip per fragment on the same time axis as the
+  waves, in its accent color, the name truncated (a 5 px dot alone when the band is under
+  46 px). The picked fragment's chip brightens, widens to 168 px and carries ▶ / ✎ / ⋯
+  (play, rename in place, the fragment menu); a second click on it turns it into a field.
+  Double-press its name to rename; a fresh selection shows a dashed "borrador" chip with the
+  text being typed.
+- **Fragment band** - inside each lane's canvas the band (16% accent fill, 3 px bottom strip)
+  takes the pointer (`Cursor::Pointer`); a click selects it (A-B = its span, no cursor move,
+  no loop change) and a double click places the playhead, while its ends answer
+  `Cursor::ResizeEw` and drag that end (8 px grips, first lane left to the A-B handles).
+- **Name card** - 240 × 26 px, `card` fill, `primary` border, 7 px radius, sitting on the
+  selection in the first lane: a name field prefilled with `Fragmento N` (first free number),
+  a filled ✓ and an ✕. It opens on a drag or on marking B, takes the keyboard, creates with
+  Enter or ✓, and closes on Esc or ✕.
 - **Track card** — 10 px radius, clipped; overview row above the lanes with the channel
   layout switch, the waveform view switch (`Picos` / `RMS` / `Detalle`, under the "ONDA"
   label), fragment legend, zoom stepper, a 20 px navigation strip (click/drag to
@@ -239,7 +255,8 @@ explicit `-dark` variants, and anything else swaps `.light.` → `.dark.` per Co
   at 16% alpha with a 3 px accent strip, the A-B band (`primary` at 30% alpha, 2 px edges,
   6 × 16 px handles on the first lane), and a 2 px white playhead. The three views are
   `Detalle` (default: true asymmetric min/max envelope), `RMS` (peak halo at 30% alpha with
-  a solid RMS core) and `Picos` (mirrored absolute peaks, single flat column).
+  a solid RMS core) and `Picos` (mirrored absolute peaks, single flat column). Above the
+  lanes, the fragment strip names them over the same time axis.
 - **Dialog** — settings overlay: 70% black scrim, centered 780 × 610 px card, 12 px
   radius, `bg` fill, 1 px bright border. The 48 px header pairs a gear with "Ajustes"
   and a close icon; the 186 px rail lists icon + label tabs, the active one tinted

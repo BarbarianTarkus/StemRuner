@@ -170,6 +170,7 @@ pub(crate) fn run_action(s: &mut State, name: &str) -> bool {
         Some("clear") => {
             s.a = None;
             s.b = None;
+            s.close_draft();
             s.sync_engine();
         }
         Some("zoom-in") => {

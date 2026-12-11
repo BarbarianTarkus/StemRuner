@@ -10,6 +10,10 @@ pub(crate) fn tracks(s: &State, p: &Pal, dark: bool, win_w: f32) -> El {
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec::default());
+    // the names sit over the time axis, held at the top while the lanes scroll under them
+    if s.song().is_some() {
+        rows = rows.child(frag_strip(s, p, dark, win_w));
+    }
     if lanes.is_empty() {
         let note = if s.stems_loading {
             t!("Cargando stems…")
@@ -246,8 +250,87 @@ pub(crate) fn lane_wave(
             .w_full()
             .h_full(),
         );
-    // A/B and the cursor stay grabbable on the first lane, over the same time axis.
+    // the saved fragments: a pointer over their area and a grip on each end
     let (start, span) = s.view_range();
+    if s.wave_w > 0.0 && span > 0.0 {
+        let w = s.wave_w.max(1.0);
+        let span_min = span.max(1e-9);
+        let x_of = |t: f64| (((t - start) / span_min) as f32 * w).clamp(0.0, w);
+        // on the first lane the A/B handles own the edges they sit on
+        let tol = span * 8.0 / w as f64;
+        let taken = |at: f64| {
+            i == 0
+                && (s.a.is_some_and(|a| (a - at).abs() <= tol)
+                    || s.b.is_some_and(|b| (b - at).abs() <= tol))
+        };
+        let mut marks = Vec::new();
+        for (n, f) in s.song().into_iter().flat_map(|s| s.fragments.iter()).enumerate() {
+            if f.b <= start || f.a >= start + span {
+                continue;
+            }
+            let (x0, x1) = (x_of(f.a), x_of(f.b));
+            if x1 - x0 < 2.0 {
+                continue;
+            }
+            let color = tok::accent(n + 1, dark);
+            marks.push(
+                el().key(format!("{prefix}-band-{i}-{n}"))
+                    .role("group")
+                    .label(f.name.clone())
+                    .absolute(x0, 0.0)
+                    .w(x1 - x0)
+                    .h_full()
+                    .cursor(Cursor::Pointer),
+            );
+            if x1 - x0 >= 14.0 {
+                for (left, at) in [(true, f.a), (false, f.b)] {
+                    if taken(at) {
+                        continue;
+                    }
+                    let x = x_of(at);
+                    let name = if left {
+                        t!("Mover el inicio del fragmento")
+                    } else {
+                        t!("Mover el final del fragmento")
+                    };
+                    marks.push(
+                        el().key(format!(
+                            "{prefix}-grip-{}-{i}-{n}",
+                            if left { "a" } else { "b" }
+                        ))
+                        .role("slider")
+                        .label(name.to_string())
+                        .absolute(x - 4.0, 0.0)
+                        .w(8.0)
+                        .h_full()
+                        .hit()
+                        .cursor(Cursor::ResizeEw)
+                        .hover_fill(color.alpha(0.35))
+                        .on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| {
+                            let (_, span) = s.view_range();
+                            let w = s.wave_w.max(1.0) as f64;
+                            match d.phase {
+                                Phase::Down => s.drag_from = Some(at),
+                                Phase::Move => {
+                                    if let Some(from) = s.drag_from {
+                                        let t = from + d.dx as f64 / w * span;
+                                        s.move_fragment_edge(n, left, t);
+                                    }
+                                }
+                                Phase::Up => {
+                                    s.drag_from = None;
+                                    s.lib.save();
+                                    s.sync_engine();
+                                }
+                            }
+                        }),
+                    );
+                }
+            }
+        }
+        wave = wave.children(marks);
+    }
+    // A/B and the cursor stay grabbable on the first lane, over the same time axis.
     if i == 0 && s.wave_w > 0.0 && span > 0.0 {
         let w = s.wave_w.max(1.0);
         let span_min = span.max(1e-9);
@@ -309,5 +392,267 @@ pub(crate) fn lane_wave(
             wave = wave.child(grab("handle-b".into(), b, true, &t!("Mover el final B")));
         }
     }
+    // naming a fresh selection: the card sits on it, focused and ready for Enter
+    if i == 0 && s.draft.is_some() && s.wave_w > 0.0 && span > 0.0 {
+        wave = wave.child(draft_card(s, p, start, span));
+    }
     wave
+}
+
+/// The card over a new selection: name it and create it, or drop it.
+pub(crate) fn draft_card(s: &State, p: &Pal, start: f64, span: f64) -> El {
+    let Some(field) = &s.draft else {
+        return el();
+    };
+    let (Some(a), Some(b)) = (s.a, s.b) else {
+        return el();
+    };
+    if b <= a {
+        return el();
+    }
+    let w = s.wave_w.max(1.0);
+    let x = (((a - start) / span.max(1e-9)) as f32 * w).clamp(0.0, w);
+    let card_w = 240.0_f32.min(w.max(120.0));
+    row()
+        .key("frag-draft")
+        .absolute(x.min((w - card_w).max(0.0)), 3.0)
+        .w(card_w)
+        .h(26.0)
+        .px(5.0)
+        .gap(4.0)
+        .items_center()
+        .radius(7.0)
+        .fill(p.card)
+        .border(1.0, p.accent)
+        .on_escape(|s: &mut State, _tx: &mut Tx| s.close_draft())
+        .child(
+            text_input(field, type_::LABEL)
+                .key("frag-draft-name")
+                .label(t!("Nombre del fragmento"))
+                .single_line()
+                .grow(1.0)
+                .min_w(0.0)
+                .px(6.0)
+                .py(3.0)
+                .radius(5.0)
+                .fill(p.group)
+                .border(1.0, p.line)
+                .color(p.text)
+                .on_edit(|s: &mut State| s.draft.as_mut().unwrap_or(&mut s.edit))
+                .on_submit(|s: &mut State, _tx: &mut Tx| s.save_fragment()),
+        )
+        .child(
+            el().key("frag-draft-create")
+                .role("button")
+                .label(t!("Crear fragmento"))
+                .w(26.0)
+                .h(22.0)
+                .center()
+                .radius(5.0)
+                .fill(p.accent)
+                .hover_fill(p.accent.alpha(0.85))
+                .on_press(|s: &mut State| s.save_fragment())
+                .child(text("✓").font(p.t(type_::BODY)).color(Color::WHITE)),
+        )
+        .child(
+            mini(p, "frag-draft-cancel", "✕", &t!("Descartar el nombre"))
+                .on_press(|s: &mut State| s.close_draft()),
+        )
+}
+
+/// The names of the saved fragments, over the same time axis as the lanes.
+pub(crate) fn frag_strip(s: &State, p: &Pal, dark: bool, win_w: f32) -> El {
+    let label_w = if win_w < 1000.0 { 160.0 } else { 210.0 };
+    let mut area = el()
+        .key("frag-strip-wave")
+        .role("group")
+        .label(t!("Fragmentos sobre la onda"))
+        .grow(1.0)
+        .min_w(0.0)
+        .h(20.0)
+        .on_layout_tx(|s: &mut State, r: [f32; 4], _tx: &mut Tx| s.wave_w = r[2]);
+    let (start, span) = s.view_range();
+    let w = s.wave_w;
+    if w > 1.0 && span > 0.0 && let Some(song) = s.song() {
+        let span_min = span.max(1e-9);
+        let x_of = |t: f64| (((t - start) / span_min) as f32 * w).clamp(0.0, w);
+        let mut quiet = Vec::new();
+        let mut picked = None;
+        for (n, f) in song.fragments.iter().enumerate() {
+            if f.b <= start || f.a >= start + span {
+                continue;
+            }
+            let (x0, x1) = (x_of(f.a), x_of(f.b));
+            if x1 - x0 < 3.0 {
+                continue;
+            }
+            let color = tok::accent(n + 1, dark);
+            let width = x1 - x0;
+            if s.renaming == Some(n) {
+                picked = Some(rename_chip(s, p, n, x0, width, color, w));
+            } else if s.active_frag == Some(n) {
+                picked = Some(name_chip(p, n, f, x0, width, color, true, w));
+            } else {
+                quiet.push(name_chip(p, n, f, x0, width, color, false, w));
+            }
+        }
+        area = area.children(quiet);
+        if let Some(chip) = picked {
+            area = area.child(chip);
+        }
+        // the name being typed for a new selection shows over the stretch it will save
+        if let Some(field) = &s.draft
+            && let (Some(a), Some(b)) = (s.a, s.b)
+            && b > a
+        {
+            let (x0, x1) = (x_of(a), x_of(b));
+            area = area.child(
+                el().key("frag-draft-chip")
+                    .role("group")
+                    .label(field.text.clone())
+                    .absolute(x0, 1.0)
+                    .w((x1 - x0).max(24.0))
+                    .h(18.0)
+                    .px(5.0)
+                    .gap(3.0)
+                    .items_center()
+                    .radius(4.0)
+                    .fill(p.accent.alpha(0.16))
+                    .border(1.0, p.accent)
+                    .a11y_hidden()
+                    .child(dot(p.accent).w(5.0).h(5.0))
+                    .child(
+                        text(field.text.clone())
+                            .font(p.t(type_::MONO_CAPTION))
+                            .color(p.link)
+                            .truncate()
+                            .grow(1.0)
+                            .min_w(0.0),
+                    ),
+            );
+        }
+    }
+    col()
+        .key("frag-strip")
+        .w_full()
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .child(
+                    col().w(label_w).min_w(label_w).px(10.0).child(
+                        text(t!("FRAGMENTOS"))
+                            .font(p.t(type_::SECTION))
+                            .color(p.muted),
+                    ),
+                )
+                .child(area),
+        )
+        .child(el().w_full().h(1.0).fill(p.line))
+        .sticky_top(0.0)
+        .fill(p.panel)
+}
+
+/// A fragment's name over its band; the active one also carries its quick actions.
+#[allow(clippy::too_many_arguments)]
+fn name_chip(
+    p: &Pal,
+    n: usize,
+    f: &library::Fragment,
+    x: f32,
+    width: f32,
+    color: Color,
+    active: bool,
+    strip_w: f32,
+) -> El {
+    let name = f.name.clone();
+    let total = if active { width.max(168.0) } else { width };
+    let left = if active {
+        x.min((strip_w - total).max(0.0))
+    } else {
+        x
+    };
+    let mut chip = el()
+        .key(format!("frag-name-{n}"))
+        .role("button")
+        .label(name.clone())
+        .focusable(false)
+        .absolute(left, 1.0)
+        .w(total)
+        .h(18.0)
+        .px(5.0)
+        .gap(3.0)
+        .items_center()
+        .radius(4.0)
+        .fill(color.alpha(if active { 0.24 } else { 0.12 }))
+        .border(1.0, color.alpha(if active { 0.6 } else { 0.26 }))
+        .hover_fill(color.alpha(0.26))
+        .on_press(move |s: &mut State| s.select_fragment(n))
+        .on_double_press(move |s: &mut State, tx: &mut Tx| {
+            s.start_rename(n);
+            tx.focus_when_shown("frag-rename", true);
+        })
+        .child(dot(color).w(5.0).h(5.0));
+    if active || width >= 46.0 {
+        chip = chip.child(
+            text(name)
+                .font(p.t(type_::MONO_CAPTION))
+                .color(color)
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        );
+    }
+    if active {
+        chip = chip
+            .child(
+                mini(p, format!("frag-strip-play-{n}"), "▶", &t!("Reproducir fragmento"))
+                    .on_press(move |s: &mut State| {
+                        s.use_fragment(n);
+                        if !s.playing {
+                            s.play_pause();
+                        }
+                    }),
+            )
+            .child(
+                mini(p, format!("frag-strip-rename-{n}"), "✎", &t!("Renombrar fragmento"))
+                    .on_press(move |s: &mut State, tx: &mut Tx| {
+                        s.start_rename(n);
+                        tx.focus_when_shown("frag-rename", true);
+                    }),
+            )
+            .child(
+                mini(p, format!("frag-strip-more-{n}"), "⋯", &t!("Más acciones del fragmento"))
+                    .on_press(move |s: &mut State| {
+                        s.frag_menu = Some(n);
+                        s.frag_menu_at = Some(format!("frag-strip-more-{n}"));
+                    }),
+            );
+    }
+    chip
+}
+
+/// The name chip while it is being typed: a field in its place.
+fn rename_chip(s: &State, p: &Pal, n: usize, x: f32, width: f32, color: Color, strip_w: f32) -> El {
+    let total = width.max(150.0);
+    el().key(format!("frag-name-{n}"))
+        .absolute(x.min((strip_w - total).max(0.0)), 1.0)
+        .w(total)
+        .h(18.0)
+        .child(
+            text_input(&s.rename, type_::MONO_CAPTION)
+                .key("frag-rename")
+                .label(t!("Nombre del fragmento"))
+                .single_line()
+                .w_full()
+                .px(5.0)
+                .py(1.0)
+                .radius(4.0)
+                .fill(p.card)
+                .border(1.0, color)
+                .color(p.text)
+                .on_edit(|s: &mut State| &mut s.rename)
+                .on_submit(|s: &mut State, _tx: &mut Tx| s.commit_rename())
+                .on_escape(|s: &mut State, _tx: &mut Tx| s.cancel_rename()),
+        )
 }

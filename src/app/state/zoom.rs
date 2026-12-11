@@ -78,6 +78,15 @@ impl State {
         }
     }
 
+    /// Scrolls the view (never zooms) so `a`..`b` shows, for naming a fragment chosen elsewhere.
+    pub(crate) fn reveal_span(&mut self, a: f64, b: f64) {
+        let (start, span) = self.view_range();
+        if span >= b - a && a >= start && b <= start + span {
+            return;
+        }
+        self.view0 = (a - span * 0.1).clamp(0.0, (self.duration() - span).max(0.0));
+    }
+
     /// The A-B region the engine should loop, when looping is on.
     pub(crate) fn region(&self) -> Option<(f64, f64)> {
         match (self.a, self.b) {
