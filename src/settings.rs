@@ -2,6 +2,7 @@
 
 use rune::Key;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 /// Every rebindable action: (id, label, default key).
@@ -57,6 +58,142 @@ impl Theme {
     }
 }
 
+/// A palette family the interface can be drawn with.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Preset {
+    /// StemRuner's own blue-on-near-black palette.
+    #[default]
+    Default,
+    /// Dracula, deep purple.
+    Dracula,
+    /// One Dark, from Atom.
+    OneDark,
+    /// Nord, arctic blue.
+    Nord,
+    /// Solarized, the classic low-contrast pair.
+    Solarized,
+    /// Gruvbox, warm earth tones.
+    Gruvbox,
+    /// Catppuccin, pastel.
+    Catppuccin,
+    /// Tokyo Night, neon on indigo.
+    TokyoNight,
+}
+
+impl Preset {
+    /// Every preset, in the order the settings show them.
+    pub const ALL: [Self; 8] = [
+        Self::Default,
+        Self::Dracula,
+        Self::OneDark,
+        Self::Nord,
+        Self::Solarized,
+        Self::Gruvbox,
+        Self::Catppuccin,
+        Self::TokyoNight,
+    ];
+
+    /// The palette's own name; brand names are not translated.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Default => "StemRuner",
+            Self::Dracula => "Dracula",
+            Self::OneDark => "One Dark",
+            Self::Nord => "Nord",
+            Self::Solarized => "Solarized",
+            Self::Gruvbox => "Gruvbox",
+            Self::Catppuccin => "Catppuccin",
+            Self::TokyoNight => "Tokyo Night",
+        }
+    }
+
+    /// The key the settings row and its tests use.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Default => "preset-default",
+            Self::Dracula => "preset-dracula",
+            Self::OneDark => "preset-one-dark",
+            Self::Nord => "preset-nord",
+            Self::Solarized => "preset-solarized",
+            Self::Gruvbox => "preset-gruvbox",
+            Self::Catppuccin => "preset-catppuccin",
+            Self::TokyoNight => "preset-tokyo-night",
+        }
+    }
+}
+
+/// One colour of the palette, as the colour editor names it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Role {
+    Bg,
+    Panel,
+    Card,
+    Group,
+    Deep,
+    Line,
+    Text,
+    Muted,
+    Subtle,
+    Accent,
+    Teal,
+    Link,
+}
+
+impl Role {
+    /// Every role, in the order the colour editor shows them.
+    pub const ALL: [Self; 12] = [
+        Self::Bg,
+        Self::Panel,
+        Self::Card,
+        Self::Group,
+        Self::Deep,
+        Self::Line,
+        Self::Text,
+        Self::Muted,
+        Self::Subtle,
+        Self::Accent,
+        Self::Teal,
+        Self::Link,
+    ];
+
+    /// The key the override map and the editor field use.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Bg => "bg",
+            Self::Panel => "panel",
+            Self::Card => "card",
+            Self::Group => "group",
+            Self::Deep => "deep",
+            Self::Line => "line",
+            Self::Text => "text",
+            Self::Muted => "muted",
+            Self::Subtle => "subtle",
+            Self::Accent => "accent",
+            Self::Teal => "teal",
+            Self::Link => "link",
+        }
+    }
+
+    /// The label the colour editor shows.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Bg => "Fondo",
+            Self::Panel => "Panel",
+            Self::Card => "Tarjeta",
+            Self::Group => "Grupo",
+            Self::Deep => "Profundo",
+            Self::Line => "Línea",
+            Self::Text => "Texto",
+            Self::Muted => "Atenuado",
+            Self::Subtle => "Sutil",
+            Self::Accent => "Acento",
+            Self::Teal => "Turquesa",
+            Self::Link => "Enlace",
+        }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Settings {
     /// Only the bindings the user changed, as (action, key).
@@ -98,6 +235,15 @@ pub struct Settings {
     /// Pure black surfaces on the dark palette, for OLED screens.
     #[serde(default)]
     pub oled: bool,
+    /// The palette family to draw; the rest of the colours follow it unless overridden.
+    #[serde(default)]
+    pub preset: Preset,
+    /// Colours the user changed, as role key → `#rrggbb` or `#rrggbbaa`.
+    #[serde(default)]
+    pub colors: BTreeMap<String, String>,
+    /// The installed family the interface is drawn in; `None` keeps the bundled Inter.
+    #[serde(default)]
+    pub font: Option<String>,
     /// Where to save; `None` keeps the settings in memory only (headless tests).
     #[serde(skip)]
     path: Option<PathBuf>,
@@ -165,6 +311,9 @@ impl Default for Settings {
             text_scale: None,
             theme: Theme::default(),
             oled: false,
+            preset: Preset::default(),
+            colors: BTreeMap::new(),
+            font: None,
             path: None,
         }
     }
@@ -251,6 +400,35 @@ impl Settings {
     pub fn font_scale(&self, system: f32) -> f32 {
         self.text_scale.unwrap_or(system).clamp(0.8, 2.0)
     }
+
+    /// The family the interface is drawn in: the chosen one, or the bundled Inter.
+    pub fn sans(&self) -> &str {
+        self.font.as_deref().unwrap_or("Inter")
+    }
+
+    /// The monospaced family: the platform's own, so times and codes stay tabular.
+    pub fn mono(&self) -> &'static str {
+        "ui-monospace"
+    }
+
+    /// Sets or clears `role`'s colour and saves.
+    pub fn set_color(&mut self, role: Role, color: Option<String>) {
+        match color {
+            Some(hex) => {
+                self.colors.insert(role.key().to_string(), hex);
+            }
+            None => {
+                self.colors.remove(role.key());
+            }
+        }
+        self.save();
+    }
+
+    /// Drops every colour override, back to the preset alone.
+    pub fn clear_colors(&mut self) {
+        self.colors.clear();
+        self.save();
+    }
 }
 
 #[cfg(test)]
@@ -291,6 +469,50 @@ mod tests {
         assert_eq!(s.holder("forward", "p"), Some("play"));
         s.reset();
         assert_eq!(s.binding("play"), "Espacio");
+    }
+
+    #[test]
+    fn a_settings_file_without_colours_or_font_keeps_the_defaults() {
+        let s: Settings = serde_json::from_str(r#"{"gap":0.0}"#).unwrap();
+        assert_eq!(s.preset, Preset::Default);
+        assert!(s.colors.is_empty());
+        assert_eq!(s.font, None);
+        assert_eq!(s.sans(), "Inter");
+    }
+
+    #[test]
+    fn the_palette_and_the_colours_round_trip() {
+        let mut s = Settings::default();
+        s.preset = Preset::OneDark;
+        s.set_color(Role::Accent, Some("#bd93f9".into()));
+        s.font = Some("Cascadia Code".into());
+        let json = serde_json::to_string(&s).unwrap();
+        let back: Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.preset, Preset::OneDark);
+        assert_eq!(back.colors.get("accent").map(String::as_str), Some("#bd93f9"));
+        assert_eq!(back.font.as_deref(), Some("Cascadia Code"));
+        assert_eq!(back.sans(), "Cascadia Code");
+        assert_eq!(back.mono(), "ui-monospace");
+    }
+
+    #[test]
+    fn a_preset_is_saved_by_its_name() {
+        let json = serde_json::to_string(&Preset::TokyoNight).unwrap();
+        assert_eq!(json, "\"tokyo-night\"");
+        assert_eq!(Preset::ALL.len(), 8);
+        assert_ne!(Preset::OneDark.key(), Preset::TokyoNight.key());
+    }
+
+    #[test]
+    fn clearing_a_role_override_leaves_the_others() {
+        let mut s = Settings::default();
+        s.set_color(Role::Bg, Some("#000000".into()));
+        s.set_color(Role::Accent, Some("#ff0000".into()));
+        s.set_color(Role::Bg, None);
+        assert_eq!(s.colors.len(), 1);
+        assert!(s.colors.contains_key("accent"));
+        s.clear_colors();
+        assert!(s.colors.is_empty());
     }
 
     #[test]

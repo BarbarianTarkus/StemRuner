@@ -9,6 +9,7 @@ const KEY_GROUPS: [(&str, &[&str]); 3] = [
 
 const ICON_GEAR: &str = "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z";
 const ICON_INTERFACE: &str = "M3 3h18v18H3zM3 9h18M9 21V9";
+const ICON_COLORS: &str = "M12 22a10 10 0 1 1 0-20 8 8 0 0 2 8 8 4 4 0 0 1-4 4h-1a2 2 0 0 0 0 4h1a2 2 0 0 1 0 4h-4z";
 const ICON_KEYS: &str = "M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8";
 const ICON_DOWNLOAD: &str = "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3";
 
@@ -16,8 +17,8 @@ const ICON_DOWNLOAD: &str = "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 
 const HEADLINE: TextStyle = TextStyle::new(14.0, 600.0);
 const TAB: TextStyle = TextStyle::new(12.5, 500.0);
 const TAB_ON: TextStyle = TextStyle::new(12.5, 600.0);
-const ROW_LABEL: TextStyle = TextStyle::new(12.5, 500.0);
-const ROW_HINT: TextStyle = TextStyle::new(11.5, 400.0);
+pub(crate) const ROW_LABEL: TextStyle = TextStyle::new(12.5, 500.0);
+pub(crate) const ROW_HINT: TextStyle = TextStyle::new(11.5, 400.0);
 const CAPTION: TextStyle = TextStyle::new(10.5, 600.0);
 const PILL: TextStyle = TextStyle::new(11.5, 500.0);
 const PILL_ON: TextStyle = TextStyle::new(11.5, 600.0);
@@ -27,12 +28,13 @@ const KEY: TextStyle = TextStyle::new(11.5, 600.0);
 
 pub(crate) fn settings_panel(s: &State, p: &Pal, dark: bool, win_w: f32, win_h: f32) -> El {
     let body = match s.settings_tab {
+        SettingsTab::Colors => colors_tab(s, p, dark),
         SettingsTab::Keys => keys_tab(s, p),
         SettingsTab::Interface => interface_tab(s, p, dark),
         SettingsTab::Ytdlp => ytdlp_tab(s, p),
     };
-    // The mock's 780x610 card, shrunk to fit small windows; the body scrolls alone.
-    let card_h = (win_h - 32.0).min(610.0).max(320.0);
+    // The card grows with the window: the appearance and colour rows need the room.
+    let card_h = (win_h - 32.0).min(760.0).max(320.0);
     let body_h = (card_h - 106.0).max(160.0);
     let header = row()
         .w_full()
@@ -60,37 +62,46 @@ pub(crate) fn settings_panel(s: &State, p: &Pal, dark: bool, win_w: f32, win_h: 
                 .on_press(close_settings)
                 .child(line_icon(p.muted, ICON_X)),
         );
-    let content = col()
-        .w_full()
-        .h(body_h)
-        .grow(1.0)
-        .min_w(0.0)
-        .scroll(ScrollSpec::default())
-        .child(
-            col()
-                .w_full()
-                .px(24.0)
-                .py(20.0)
-                .gap(16.0)
-                .child(
-                    col()
-                        .gap(2.0)
-                        .child(
-                            text(t!(s.settings_tab.label()))
-                                .font(p.t(HEADLINE))
-                                .color(p.text),
-                        )
-                        .child(
-                            text(tab_description(s.settings_tab))
-                                .font(p.t(ROW_HINT))
-                                .color(p.muted)
-                                .wrap(),
-                        ),
-                )
-                .child(body.key(format!("settings-body-{}", s.settings_tab.key()))),
-        );
+    let content = if s.font_picker {
+        font_picker_content(s, p, body_h)
+    } else {
+        col()
+            .w_full()
+            .h(body_h)
+            .grow(1.0)
+            .min_w(0.0)
+            .scroll(ScrollSpec::default())
+            .child(
+                col()
+                    .w_full()
+                    .px(24.0)
+                    .py(20.0)
+                    .gap(16.0)
+                    .child(
+                        col()
+                            .gap(2.0)
+                            .child(
+                                text(t!(s.settings_tab.label()))
+                                    .font(p.t(HEADLINE))
+                                    .color(p.text),
+                            )
+                            .child(
+                                text(tab_description(s.settings_tab))
+                                    .font(p.t(ROW_HINT))
+                                    .color(p.muted)
+                                    .wrap(),
+                            ),
+                    )
+                    .child(body.key(format!("settings-body-{}", s.settings_tab.key()))),
+            )
+    };
     let mut actions = row().gap(8.0).items_center();
-    if s.settings_tab == SettingsTab::Keys {
+    if s.font_picker {
+        actions = actions.child(
+            quiet_button(p, "font-back", t!("Volver"))
+                .on_press(|s: &mut State| s.font_picker = false),
+        );
+    } else if s.settings_tab == SettingsTab::Keys {
         actions = actions.child(
             quiet_button(p, "bind-reset", t!("Restablecer"))
                 .on_press(|s: &mut State| s.settings.reset()),
@@ -142,11 +153,14 @@ pub(crate) fn settings_panel(s: &State, p: &Pal, dark: bool, win_w: f32, win_h: 
 fn close_settings(s: &mut State) {
     s.show_settings = false;
     s.capturing = None;
+    s.font_picker = false;
 }
+
 
 /// One line under the tab title, saying what the tab holds.
 fn tab_description(tab: SettingsTab) -> String {
     match tab {
+        SettingsTab::Colors => t!("Cada color de la paleta.").to_string(),
         SettingsTab::Interface => t!("Idioma, tema y tamaño del texto.").to_string(),
         SettingsTab::Keys => t!("Pulsa un atajo y luego la tecla nueva. Esc cancela. Los atajos no actúan mientras escribes en un campo de texto.").to_string(),
         SettingsTab::Ytdlp => t!("Detección, comprobación y carpeta de descargas.").to_string(),
@@ -165,6 +179,7 @@ fn nav(s: &State, p: &Pal, height: f32) -> El {
         let label = t!(which.label()).to_string();
         let on = s.settings_tab == which;
         let icon = match which {
+            SettingsTab::Colors => ICON_COLORS,
             SettingsTab::Interface => ICON_INTERFACE,
             SettingsTab::Keys => ICON_KEYS,
             SettingsTab::Ytdlp => ICON_DOWNLOAD,
@@ -191,6 +206,7 @@ fn nav(s: &State, p: &Pal, height: f32) -> El {
                 })
                 .on_press(move |s: &mut State| {
                     s.settings_tab = which;
+                    s.font_picker = false;
                     if which == SettingsTab::Ytdlp && s.ytdlp.version.is_none() {
                         s.ytdlp.check();
                     }
@@ -212,7 +228,7 @@ fn nav(s: &State, p: &Pal, height: f32) -> El {
 }
 
 /// A captioned card of rows, with hairlines between them.
-fn section(p: &Pal, title: &str, rows: Vec<El>) -> El {
+pub(crate) fn section(p: &Pal, title: &str, rows: Vec<El>) -> El {
     let mut card = col().w_full().px(16.0).radius(12.0).fill(p.card).border(1.0, p.line);
     for (i, row) in rows.into_iter().enumerate() {
         if i > 0 {
@@ -233,7 +249,7 @@ fn section(p: &Pal, title: &str, rows: Vec<El>) -> El {
 }
 
 /// Label, optional hint and a control on the right.
-fn setting_row(p: &Pal, label: String, hint: Option<String>, control: El) -> El {
+pub(crate) fn setting_row(p: &Pal, label: String, hint: Option<String>, control: El) -> El {
     let mut left = col()
         .gap(2.0)
         .grow(1.0)
@@ -320,7 +336,7 @@ fn status_row(
 }
 
 /// Muted text under a section card.
-fn note(p: &Pal, message: String) -> El {
+pub(crate) fn note(p: &Pal, message: String) -> El {
     text(message)
         .font(p.t(ROW_HINT))
         .color(p.muted)
@@ -329,7 +345,7 @@ fn note(p: &Pal, message: String) -> El {
 }
 
 /// A pill inside a group: blue and bold when chosen.
-fn pill(p: &Pal, key: impl Into<String>, label: impl Into<String>, on: bool) -> El {
+pub(crate) fn pill(p: &Pal, key: impl Into<String>, label: impl Into<String>, on: bool) -> El {
     let label = label.into();
     el().key(key)
         .role("radio")
@@ -348,12 +364,12 @@ fn pill(p: &Pal, key: impl Into<String>, label: impl Into<String>, on: bool) -> 
         .child(
             text(label)
                 .font(p.t(if on { PILL_ON } else { PILL }))
-                .color(if on { Color::WHITE } else { p.text }),
+                .color(if on { p.on_accent } else { p.text }),
         )
 }
 
 /// The dark bezel that holds a group of pills.
-fn pills(p: &Pal, kids: Vec<El>) -> El {
+pub(crate) fn pills(p: &Pal, kids: Vec<El>) -> El {
     row()
         .gap(4.0)
         .padding(4.0)
@@ -365,7 +381,7 @@ fn pills(p: &Pal, kids: Vec<El>) -> El {
 }
 
 /// A blue switch with a white thumb, as in the mock's OLED row.
-fn switch(p: &Pal, key: &str, on: bool, label: String) -> El {
+pub(crate) fn switch(p: &Pal, key: &str, on: bool, label: String) -> El {
     let track = if on { row().justify_end() } else { row() };
     track
         .key(key)
@@ -386,7 +402,7 @@ fn switch(p: &Pal, key: &str, on: bool, label: String) -> El {
 }
 
 /// A bordered action on the card's own surface.
-fn quiet_button(p: &Pal, key: impl Into<String>, label: impl Into<String>) -> El {
+pub(crate) fn quiet_button(p: &Pal, key: impl Into<String>, label: impl Into<String>) -> El {
     let label = label.into();
     el().key(key)
         .role("button")
@@ -413,7 +429,7 @@ fn filled_button(p: &Pal, key: impl Into<String>, label: impl Into<String>) -> E
         .radius(8.0)
         .fill(p.accent)
         .hover_fill(p.accent.alpha(0.88))
-        .child(text(label).font(p.t(BUTTON_ON)).color(Color::WHITE))
+        .child(text(label).font(p.t(BUTTON_ON)).color(p.on_accent))
 }
 
 /// The shortcuts: each action, grouped, with its key and a per-row reset.
@@ -463,7 +479,7 @@ fn key_row(s: &State, p: &Pal, action: &'static str, label: &'static str) -> El 
         .child(
             text(shown)
                 .font(p.t(KEY).mono())
-                .color(if capturing { Color::WHITE } else { p.text }),
+                .color(if capturing { p.on_accent } else { p.text }),
         );
     let mut control = row().gap(4.0).items_center().child(chip);
     if s.settings.is_custom(action) {
@@ -475,59 +491,22 @@ fn key_row(s: &State, p: &Pal, action: &'static str, label: &'static str) -> El 
     setting_row(p, t!(label).to_string(), None, control)
 }
 
-/// Language, theme, text size and the OLED switch.
+/// The appearance, the text size and the language.
 fn interface_tab(s: &State, p: &Pal, dark: bool) -> El {
-    let mut appearance = vec![theme_row(s, p)];
-    if dark {
-        appearance.push(oled_row(s, p));
-    }
     col()
         .w_full()
-        .gap(16.0)
-        .child(section(p, t!("Apariencia").as_ref(), appearance))
+        .gap(14.0)
+        .child(appearance_section(s, p, dark))
         .child(section(
             p,
             t!("Texto").as_ref(),
-            vec![zoom_row(s, p), text_size_row(s, p)],
+            vec![zoom_row(s, p), text_size_row(s, p), font_row(s, p)],
         ))
         .child(section(
             p,
             t!("Idioma").as_ref(),
             vec![language_row(s, p)],
         ))
-}
-
-/// "Tema: Sistema | Claro | Oscuro", applied and saved on click.
-fn theme_row(s: &State, p: &Pal) -> El {
-    let chip = |key: &'static str, label: String, theme: settings::Theme| {
-        pill(p, key, &label, s.settings.theme == theme).on_press(move |s: &mut State| {
-            s.settings.theme = theme;
-            s.settings.save();
-        })
-    };
-    setting_row(
-        p,
-        t!("Tema").to_string(),
-        None,
-        pills(
-            p,
-            vec![
-                chip("theme-system", t!("Sistema").to_string(), settings::Theme::System),
-                chip("theme-light", t!("Claro").to_string(), settings::Theme::Light),
-                chip("theme-dark", t!("Oscuro").to_string(), settings::Theme::Dark),
-            ],
-        ),
-    )
-}
-
-/// The OLED switch; only drawn while the palette is dark.
-fn oled_row(s: &State, p: &Pal) -> El {
-    setting_row(
-        p,
-        t!("Modo OLED").to_string(),
-        Some(t!("Fondos negros con el tema oscuro.").to_string()),
-        switch(p, "theme-oled", s.settings.oled, t!("Modo OLED").to_string()),
-    )
 }
 
 /// The interface zoom, with the shortcuts as its hint.

@@ -86,19 +86,23 @@ fn the_theme_row_switches_palettes_and_hides_oled_in_light() {
             ..Default::default()
         },
     );
-    click(&mut rt, "settings-tab-interface");
+    click(&mut rt, "settings-tab-colors");
     assert!(rt.find("theme-oled").is_some(), "dark shows the OLED switch");
     click(&mut rt, "theme-oled");
     assert!(rt.state.settings.oled);
+    click(&mut rt, "settings-tab-interface");
     click(&mut rt, "theme-light");
     assert_eq!(rt.state.settings.theme, settings::Theme::Light);
+    click(&mut rt, "settings-tab-colors");
     rt.invalidate();
     rt.frame(0.016);
     assert!(
         rt.find("theme-oled").is_none(),
         "a light theme hides the OLED switch"
     );
+    click(&mut rt, "settings-tab-interface");
     click(&mut rt, "theme-dark");
+    click(&mut rt, "settings-tab-colors");
     rt.invalidate();
     rt.frame(0.016);
     assert!(rt.find("theme-oled").is_some());

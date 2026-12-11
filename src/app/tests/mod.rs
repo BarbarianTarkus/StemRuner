@@ -89,6 +89,7 @@ fn temp_base(name: &str) -> PathBuf {
     base
 }
 
+mod appearance;
 mod canvas;
 mod detection;
 mod fragments;

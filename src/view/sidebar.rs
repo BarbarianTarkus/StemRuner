@@ -213,7 +213,7 @@ pub(crate) fn fragments_tab(s: &State, p: &Pal, dark: bool) -> El {
         .fill(p.accent)
         .hover_fill(p.accent.alpha(0.85))
         .on_press(|s: &mut State, tx: &mut Tx| s.save_fragment(tx))
-        .child(text(save_glyph).font(p.t(type_::BODY)).color(Color::WHITE));
+        .child(text(save_glyph).font(p.t(type_::BODY)).color(p.on_accent));
     if s.a.is_none() || s.b.is_none() {
         save = save.disabled(true);
     }

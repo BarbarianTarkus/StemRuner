@@ -153,7 +153,7 @@ pub(crate) fn edit_banner(s: &State, p: &Pal) -> El {
             .child(
                 text(t!("Actualizar"))
                     .font(p.t(type_::LABEL))
-                    .color(Color::WHITE),
+                    .color(p.on_accent),
             ),
     );
     bar.child(
@@ -253,7 +253,7 @@ pub(crate) fn lane_row(
             .child(
                 text(glyph.to_string())
                     .font(p.t(type_::MONO_CAPTION))
-                    .color(if on { Color::WHITE } else { p.muted }),
+                    .color(if on { p.on_accent } else { p.muted }),
             )
     };
     row()
@@ -554,7 +554,7 @@ pub(crate) fn draft_card(s: &State, p: &Pal, start: f64, span: f64) -> El {
                 .fill(p.accent)
                 .hover_fill(p.accent.alpha(0.85))
                 .on_press(|s: &mut State, tx: &mut Tx| s.save_fragment(tx))
-                .child(text("✓").font(p.t(type_::BODY)).color(Color::WHITE)),
+                .child(text("✓").font(p.t(type_::BODY)).color(p.on_accent)),
         )
         .child(
             mini(p, "frag-draft-cancel", "✕", &t!("Descartar el nombre"))

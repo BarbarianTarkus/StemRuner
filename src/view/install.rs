@@ -46,7 +46,7 @@ pub(crate) fn install_step(
             })
             .font(p.t(type_::MONO_CAPTION))
             .color(if done || active {
-                Color::WHITE
+                p.on_accent
             } else {
                 p.muted
             }),

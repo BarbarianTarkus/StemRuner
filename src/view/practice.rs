@@ -490,7 +490,7 @@ pub(crate) fn practice(s: &State, p: &Pal) -> El {
                 .child(
                     text(format!("{value:.2}×"))
                         .font(p.t(type_::MONO_CAPTION))
-                        .color(if on { Color::WHITE } else { p.muted }),
+                        .color(if on { p.on_accent } else { p.muted }),
                 )
         })
         .collect();

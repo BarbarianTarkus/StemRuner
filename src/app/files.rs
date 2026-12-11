@@ -69,6 +69,20 @@ pub fn open_dialog(s: &mut State, tx: &mut Tx) {
 
 pub(crate) fn poll(s: &mut State, _dt: f64, tx: &mut Tx) -> bool {
     let mut dirty = false;
+    // the window's font slots take the saved family once: AppSpec::families is static
+    if !s.font_applied {
+        crate::view::apply_font(s, tx);
+        s.font_applied = true;
+    }
+    // the colour fields live in the panel: fill them when it opens, apply what they hold
+    if s.show_settings {
+        if !s.drafts_seeded {
+            s.seed_color_drafts();
+        }
+        dirty |= s.sync_color_drafts();
+    } else {
+        s.drafts_seeded = false;
+    }
     // a notice lives a few seconds and then goes by itself
     if let Some((_, until)) = &s.notice {
         if *until <= tx.clock() {

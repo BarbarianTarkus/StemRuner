@@ -26,7 +26,7 @@ pub(crate) fn primary(p: &Pal, key: impl Into<String>, label: impl Into<String>)
         .fill(p.accent)
         .hover_fill(p.accent.alpha(0.88))
         .press_fill(p.accent.alpha(0.76))
-        .child(text(label).font(p.t(type_::BODY)).color(Color::WHITE))
+        .child(text(label).font(p.t(type_::BODY)).color(p.on_accent))
 }
 
 /// A button that is a border and a hover, like the mock's secondary actions.
@@ -275,7 +275,7 @@ pub(crate) fn tick(p: &Pal, key: impl Into<String>, on: bool, name: impl Into<St
         .child(
             text(if on { "✓" } else { "" })
                 .font(p.t(type_::LABEL))
-                .color(Color::WHITE),
+                .color(p.on_accent),
         )
 }
 

@@ -91,6 +91,15 @@ pub(crate) struct State {
     /// The action waiting for its new key, while the settings panel listens.
     pub capturing: Option<String>,
     pub show_settings: bool,
+    /// The colour fields of the settings panel, one per role, as typed.
+    pub color_drafts: [TextEdit; 12],
+    /// Whether those fields were filled from the saved colours since the panel opened.
+    pub drafts_seeded: bool,
+    /// The installed-font picker is open, and what it filters by.
+    pub font_picker: bool,
+    pub font_query: TextEdit,
+    /// The saved font was pushed to the window's font slots.
+    pub font_applied: bool,
     /// yt-dlp and its download panel.
     pub ytdlp: ytdlp::YtDlp,
     pub metro: Option<metronome::Metronome>,
@@ -175,20 +184,22 @@ pub(crate) enum SideTab {
     Fragments,
 }
 
-/// The settings panel's tabs: the interface, the shortcuts, and yt-dlp.
+/// The settings panel's tabs: the interface, its colours, the shortcuts and yt-dlp.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub(crate) enum SettingsTab {
     #[default]
     Interface,
+    Colors,
     Keys,
     Ytdlp,
 }
 
 impl SettingsTab {
-    pub const ALL: [Self; 3] = [Self::Interface, Self::Keys, Self::Ytdlp];
+    pub const ALL: [Self; 4] = [Self::Interface, Self::Colors, Self::Keys, Self::Ytdlp];
 
     pub(crate) fn key(self) -> &'static str {
         match self {
+            Self::Colors => "settings-tab-colors",
             Self::Keys => "settings-tab-keys",
             Self::Interface => "settings-tab-interface",
             Self::Ytdlp => "settings-tab-ytdlp",
@@ -197,6 +208,7 @@ impl SettingsTab {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
+            Self::Colors => "Colores",
             Self::Keys => "Atajos",
             Self::Interface => "Interfaz",
             Self::Ytdlp => "YT-DLP",
@@ -300,6 +312,11 @@ impl State {
             settings_tab: SettingsTab::default(),
             capturing: None,
             show_settings: false,
+            color_drafts: std::array::from_fn(|_| TextEdit::new("")),
+            drafts_seeded: false,
+            font_picker: false,
+            font_query: TextEdit::new(""),
+            font_applied: false,
             ytdlp: ytdlp::YtDlp::default(),
             metro: None,
             metro_on: false,
@@ -346,6 +363,37 @@ impl State {
 }
 
 impl State {
+    /// Fills the colour fields from the saved overrides.
+    pub(crate) fn seed_color_drafts(&mut self) {
+        for (i, role) in settings::Role::ALL.iter().enumerate() {
+            let hex = self.settings.colors.get(role.key()).cloned().unwrap_or_default();
+            self.color_drafts[i] = TextEdit::new(hex);
+        }
+        self.drafts_seeded = true;
+    }
+
+    /// Applies what the colour fields hold and says whether anything changed.
+    pub(crate) fn sync_color_drafts(&mut self) -> bool {
+        let mut dirty = false;
+        for (i, role) in settings::Role::ALL.iter().enumerate() {
+            let text = self.color_drafts[i].text.trim().to_string();
+            let current = self.settings.colors.get(role.key()).cloned();
+            if text.is_empty() {
+                if current.is_some() {
+                    self.settings.set_color(*role, None);
+                    dirty = true;
+                }
+            } else if rune::color::hex(&text).is_some() && current.as_deref() != Some(text.as_str()) {
+                self.settings.set_color(*role, Some(text));
+                dirty = true;
+            }
+        }
+        if dirty {
+            self.settings.save();
+        }
+        dirty
+    }
+
     /// Says what just happened over the workspace, for a few seconds.
     pub(crate) fn notice(&mut self, text: impl Into<String>, tx: &mut Tx) {
         let until = tx.clock() + 3.0;

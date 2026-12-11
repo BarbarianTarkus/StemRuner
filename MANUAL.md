@@ -124,8 +124,13 @@ You can close the panel and keep practising; separation continues in the backgro
 
 `Ctrl+K`, or **Settings…** at the bottom of the sidebar. One tab per subject:
 
-- **Interface** — theme (**System**, **Light**, **Dark**), **OLED mode** (pure black surfaces in
-  the dark theme), text size, language (**System**, **Spanish**, **English**) with no restart.
+- **Interface** — theme (**System**, **Light**, **Dark**), a palette (**StemRuner**, **Dracula**,
+  **One Dark**, **Nord**, **Solarized**, **Gruvbox**, **Catppuccin**, **Tokyo Night**), **OLED
+  mode** (pure black surfaces in the dark theme), text size, the interface font picked from the
+  ones installed on the system, and language (**System**, **Spanish**, **English**) with no
+  restart.
+- **Colors** — every colour of the palette, by hand, as a hex value (`#rrggbb`, or `#rrggbbaa`
+  when it has alpha). An empty field follows the palette; **Reset colors** drops every change.
 - **Shortcuts** — click a shortcut, then the new key. `Esc` cancels, and shortcuts do not fire
   while you type in a text field.
 - **YT-DLP** — detection, install, download folder, link to the yt-dlp repository.
