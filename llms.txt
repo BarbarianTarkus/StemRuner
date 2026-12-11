@@ -1,0 +1,23 @@
+# StemRuner
+
+> Desktop practice player for musicians (Windows, Rust + Rune): A-B looping, pitch-preserved speed from 0.25x to 2x, named fragments with tags, metronome with automatic tempo detection, and stem separation into 2, 4 or 6 tracks mixed live in a multitrack view.
+
+StemRuner is a single-window, dark-first workbench. A song is imported from disk or YouTube, a span is marked on the waveform, looped, slowed down without changing pitch, and saved as a named fragment. Fragments remember their own speed, can be cut at the playhead and merged into one loop. Optional stem separation installs a portable Python environment with audio-separator (Demucs, MDX23C, BS-Roformer), runs on CPU or GPU (CUDA, ROCm, DirectML) and feeds a multitrack mixer with per-lane volume, mute and solo.
+
+## Docs
+- [README](https://raw.githubusercontent.com/BarbarianTarkus/StemRuner/master/README.md): overview, features, quick start, stack
+- [Manual](https://raw.githubusercontent.com/BarbarianTarkus/StemRuner/master/MANUAL.md): every screen and control, shortcuts, data locations
+- [Design](https://raw.githubusercontent.com/BarbarianTarkus/StemRuner/master/DESIGN.md): design system, palette, typography
+- [Agent rules](https://raw.githubusercontent.com/BarbarianTarkus/StemRuner/master/AGENTS.md): build, test, packaging and commit conventions
+
+## Source
+- [src/main.rs](https://raw.githubusercontent.com/BarbarianTarkus/StemRuner/master/src/main.rs): entry point, scenes, environment hooks
+- [src/app/state/](https://github.com/BarbarianTarkus/StemRuner/tree/master/src/app/state): songs, transport, zoom, video, mix, metronome, fragments
+- [src/view/](https://github.com/BarbarianTarkus/StemRuner/tree/master/src/view): practice, tracks, sidebar, waveform, settings, separation
+- [src/audio/](https://github.com/BarbarianTarkus/StemRuner/tree/master/src/audio): decoding, time-stretch, mixing, output stream
+- [src/stems/](https://github.com/BarbarianTarkus/StemRuner/tree/master/src/stems): model catalogue, installer, separation, history
+
+## Optional
+- [License](https://raw.githubusercontent.com/BarbarianTarkus/StemRuner/master/LICENSE): MIT
+- Platform: Windows only (WASAPI output, MSIX installer)
+- Stack: Rust 2024, Rune UI, cpal, signalsmith-stretch, symphonia

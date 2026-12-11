@@ -1,0 +1,123 @@
+# StemRuner - full project context
+
+StemRuner is a desktop practice player for musicians. Windows, written in Rust on top of the
+Rune UI framework. Single window, single binary, no runtime dependencies.
+
+## What it is
+
+A musician imports a song, marks an A-B span on the waveform, loops it, slows it down without
+changing pitch, and saves the span as a named fragment of that song. Fragments carry a name,
+tags and a speed, can be cut at the playhead, and several of them can be merged into one loop.
+A metronome locks to the song's detected tempo and bar pattern. Optionally the song is
+separated into stems (2, 4 or 6 tracks) and practised lane by lane in a multitrack mixer.
+
+The difference from a media player: every control serves repetition. The loop survives seeks,
+the speed is global, fragments remember their own speed, the metronome follows the song, and
+the whole workflow stays inside one screen.
+
+## Features
+
+- Library of mp3, flac, wav, m4a and video (mp4, m4v, mov). Drag and drop, search by title or
+  artist, filters (all, with fragments, with stems, no stems), sort by artist or date.
+- A-B loop marked by dragging, adjustable by handles or by the A / B buttons at the playhead,
+  loop can be re-marked while playing without a break.
+- Pitch-preserved speed 0.25x to 2x in 0.05 steps, global across songs, remembered per fragment.
+- Named fragments with tags, per-fragment speed, play, edit, cut at the playhead, delete, merge
+  into a single merged loop, filtered by tag.
+- Waveform rendering in peaks, RMS or detail; zoom at the pointer; minimap of the whole song
+  with fragment colours; wheel, Ctrl+wheel, Shift+wheel and middle-drag navigation; 5.1 layout
+  when the source has more than two channels.
+- Metronome aligned to the song: 40-240 BPM, 2 to 7 beats per bar, automatic tempo and bar
+  detection, first beat of the bar accented, configurable silence between loop passes.
+- Video: docked 16:9 panel over the tracks with a drag handle, or a floating window that moves,
+  resizes, minimises and maximises; follows play, pause, seek, speed and loop.
+- YouTube downloads with yt-dlp: the one on PATH or a portable copy the app installs from the
+  official release and verifies by SHA-256; audio only (m4a, mp3, flac, no re-encode) or MP4
+  video with ffmpeg.
+- Stem separation: portable Python plus a venv plus audio-separator (PyTorch, ONNX), model
+  catalogue (Demucs 2/4/6 stems, MDX23C, BS-Roformer), hardware probe (CPU, CUDA, ROCm,
+  DirectML), time estimates from previous runs, progress and logs, run history.
+- Multitrack mixer: one lane per stem with waveform, volume, mute and solo; the plain mix plays
+  until the stems finish decoding.
+- Interface: system, light and dark themes, OLED black, text size, Spanish and English,
+  remappable shortcuts.
+
+## Install and run
+
+From source (Windows, Rust 1.85+ for edition 2024):
+
+    git clone https://github.com/BarbarianTarkus/StemRuner.git
+    cd StemRuner
+    cargo run
+
+Packaged app:
+
+    winget install --id microsoft.winappcli
+    powershell -ExecutionPolicy Bypass -File package.ps1
+    winapp cert install devcert.pfx      (once per machine, as administrator)
+    Add-AppxPackage release\StemRuner.msix
+
+Development:
+
+    rune dev                                  hot reload of src/
+    cargo test                                headless tests
+    cargo run -- --scene demo --snap shot.png synthetic song, no files or speakers
+    cargo run -- --scene multi --snap shot.png multitrack workbench
+
+## Environment variables
+
+    STEMRUNER_OPEN    path of a song to open at startup
+    STEMRUNER_DECODE  decode that file and report, no window
+    STEMRUNER_LANG    force es or en for one run
+
+## Data locations (Windows)
+
+    %APPDATA%\StemRuner\library.json          songs and fragments
+    %APPDATA%\StemRuner\settings.json         theme, language, shortcuts, downloads, separation
+    %LOCALAPPDATA%\StemRuner\stems\<song>\    separated stems, flac
+    %LOCALAPPDATA%\StemRuner\bin\yt-dlp.exe   portable yt-dlp
+
+Under an MSIX install, %APPDATA% is redirected to %LOCALAPPDATA%\Packages\...
+
+## Stack
+
+- Rust 2024, crate stem-runer, forbid(unsafe_code).
+- Rune (github.com/anomalyco/rune), pinned to dev revision dac9c282dd97; wgpu-hal, naga,
+  winit, sctk-adwaita and parley_engine patched to the same revision.
+- cpal 0.18 for WASAPI output; Rune only plays audio on Linux and macOS.
+- signalsmith-stretch 0.1 for time-stretch without pitch change.
+- symphonia 0.6 for mp3, flac, wav and mp4/aac decoding.
+- rust-i18n 4 with locales/es.json and locales/en.json embedded at compile time; sys-locale
+  for the first-run language.
+- serde and serde_json for the library and settings files.
+- yt-dlp for downloads, audio-separator for stem separation (both external, both optional).
+- MSIX packaging with the winapp CLI; devcert.pfx is a development certificate.
+
+## Source layout
+
+    src/main.rs        entry point, scenes, environment hooks
+    src/library.rs     songs, fragments, container detection
+    src/settings.rs    theme, language, shortcuts, separation setup
+    src/session.rs     state restored on the next start
+    src/tempo.rs       beat and time-signature detection
+    src/metronome.rs   click stream
+    src/ytdlp.rs       detection, install, download, ffmpeg
+    src/audio/         decode, stretch, mix, output
+    src/stems/         models, catalogue, install, separation, history
+    src/app/state/     songs, transport, zoom, video, mix, metronome, fragments
+    src/app/tests/     headless tests
+    src/view/          practice, tracks, sidebar, overview, wave, settings, separation, theme
+    locales/           es.json (source strings), en.json
+    assets/            icon.svg, icon.png, screenshots
+
+## Conventions
+
+- Code, comments, docs and commits in English. UI strings follow the locale files.
+- One logical change per commit; tests pass and the app builds before committing.
+- Every new non-trivial flow ships with a test.
+- Tests never touch the real data folders: temp dirs and a State without a path.
+- Packaging bumps the MSIX version itself.
+
+## License
+
+MIT, BarbarianTarkus. See LICENSE.

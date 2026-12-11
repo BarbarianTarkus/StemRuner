@@ -1,122 +1,198 @@
+<div align="center">
+
+<img src="assets/icon.png" width="88" alt="StemRuner">
+
 # StemRuner
 
-Reproductor de práctica para músicos: importa una canción, marca un tramo A-B sobre la
-forma de onda, lo repite en bucle y cambia la velocidad sin tocar el tono. Los tramos se
-guardan con nombre como *fragmentos* de cada canción.
+<sub>Mark a bar, loop it, slow it down without touching the pitch, and practise it until it is yours.</sub>
 
-Fase 1 hecha: biblioteca (mp3/flac/wav/m4a/mp4/mov), forma de onda navegable con zoom, selección
-A-B con bucle, velocidad 0.25×–2× con preservación de tono, fragmentos con nombre por canción
-(dibujados sobre la onda) y metrónomo. Si la canción trae vídeo, sus imágenes se ven
-sincronizadas, acopladas sobre las pistas o en una ventana flotante. Fase 2 (separación de
-stems con python-audio-separator) aún no está.
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows-0078D4.svg)](#install)
+[![Rust](https://img.shields.io/badge/rust-2024-orange.svg)](https://www.rust-lang.org)
+[![UI](https://img.shields.io/badge/UI-Rune-8b5cf6.svg)](https://github.com/anomalyco/rune)
+[![Status](https://img.shields.io/badge/status-beta-yellow.svg)](#roadmap)
 
-## Uso
+**[Quick Start](#quick-start)** · **[Features](#features)** · **[Stem separation](#stem-separation)** · **[Manual](MANUAL.md)** · **[Design](DESIGN.md)** · **[License](#license)**
 
-- **Añadir canciones…**: elige uno o varios mp3/flac/wav/m4a o un vídeo mp4/mov. La lista muestra el
-  artista/carpeta, la duración, cuántos fragmentos tiene y cuándo se añadió.
-- **YouTube**: pega la URL de una canción o de un vídeo y descárgala sin salir de la
-  app. Usa el **yt-dlp** del `PATH` o, si no hay, la copia portátil de StemRuner. En
-  **Ajustes → YT-DLP** puedes comprobarlo o pulsar **Instalar yt-dlp**: descarga el
-  `yt-dlp.exe` oficial de la última versión en `%LOCALAPPDATA%\StemRuner\bin`, comprueba su
-  SHA-256 contra la lista oficial y lo valida antes de usarlo, sin tocar el `PATH` ni el
-  resto del sistema. Esa pestaña enlaza al repositorio de yt-dlp para más información. Elige
-  **Solo audio** (**m4a**, **mp3** o **flac**, sin
-  convertir ni ffmpeg) o **Vídeo MP4** (vídeo+audio; necesita **ffmpeg** en el `PATH`); la
-  elección se recuerda. Guarda en `Descargas\StemRuner` (se puede cambiar en esa pestaña) y lo
-  añade a la biblioteca al terminar. Solo una URL por descarga. El vídeo prefiere H.264/AAC
-  (hasta 1080p); si la URL solo ofrece AV1/VP9, el panel puede no pintarlo sin el códec de
-  Windows, y si no hay vídeo disponible se descarga solo el audio.
-- **Vídeo**: si la canción trae imágenes, el botón **Vídeo** de la cabecera abre un panel 16:9 sobre
-  las pistas (arrastra el tirador de debajo para cambiar su altura). Al pasar el ratón por encima
-  aparecen **Desacoplar**, que lo lleva a una ventana flotante, y la ✕ para ocultarlo. Esa
-  ventana se mueve por su barra, se redimensiona por la esquina, se **minimiza** a la barra y se
-  **maximiza** sobre el taller; **Acoplar** la devuelve a su sitio. El vídeo sigue al audio: play,
-  pausa, salto, velocidad y bucle A-B.
-- **Arrastra archivos** mp3/flac/wav/m4a/mp4/mov desde el Explorador a cualquier punto de la ventana: la ventana
-  se ilumina y, al soltar, se añaden a la biblioteca y se carga el último.
-- **Buscar o filtrar…** busca por título o artista; los chips ordenan o filtran: **Todas**,
-  **Con fragmentos**, **Artista** (por carpeta) y **Fecha** (lo último añadido arriba).
-- Arrastra sobre la onda para marcar A-B; un clic corto mueve la posición. Después puedes
-  agarrar cualquiera de los dos extremos (las asas de arriba y abajo, el cursor cambia a ↔
-  encima de ellas) para mover solo A o solo B, o poner cada punto con los botones **A** y **B**
-  del transporte, que lo marcan en el punto exacto del cursor de reproducción (los dos puntos se
-  conservan; si el nuevo queda antes del otro, se ordenan solos).
-- **Vista general**, encima de la onda: el mini-mapa de la canción entera con los fragmentos en
-  su color y la ventana visible. Arrastra en él para moverte; `−`, el número del zoom y `+`
-  acercan o alejan (un clic en el número vuelve a la canción entera).
-- **Rueda** desplaza la canción, **Ctrl+rueda** acerca o aleja la onda en el puntero (también
-  `Ctrl+ +` y `Ctrl+ −`), **Mayús+rueda** o la rueda lateral desplazan de lado y **arrastrar
-  con el botón central** mueve la canción bajo la vista, como un mapa. Un clic en un fragmento
-  de la onda acerca a su tramo. Puedes marcar A-B también **mientras suena**: al soltar, el
-  bucle pasa al tramo nuevo y la reproducción sigue sin cortarse.
-- **Transporte**: `⏮` vuelve al inicio del tramo, `-5s` / `+5s` saltan cinco segundos y el
-  botón azul reproduce o pausa (al lado lleva el atajo real). **Bucle A-B** repite el tramo.
-  `Espacio` reproduce o pausa, `←`/`→` mueven 2 s, `Esc` borra A-B.
-- **Velocidad de práctica** (tono preservado): los chips 0.25 / 0.50 / 0.75 / 0.90 / 1.00 / 1.25× son
-  atajos; `−` / `+` ajusta de 0.05 en 0.05 y **Restablecer 1.00×** vuelve al original. La velocidad es global:
-  cambiar de canción o abrir un fragmento no la toca.
-- **Guardar fragmento** añade el tramo actual a la tira de fragmentos, con las **etiquetas**
-  que escribas separadas por comas (`intro, solo`). El `▶` de un fragmento lo carga y
-  reproduce, `✎` lo trae a la selección con su nombre, etiquetas y velocidad para ajustar A-B
-  y pulsar **Actualizar fragmento**, `✂` lo **corta** en el punto del cursor (las dos mitades
-  pasan a ser *parte 1* y *parte 2*; una mitad cortada otra vez sigue con *parte 3*…), y la
-  `×` lo borra.
-- **Cortar** en el transporte hace lo mismo con el fragmento que contiene el cursor.
-- **Bucle unido**: marca la casilla de varios fragmentos y pulsa **Bucle unido (N)**: la
-  selección pasa a ir del principio del primero al final del último y se reproduce en bucle.
-- Los chips de la cabecera de **Fragmentos** filtran por etiqueta (**Todas** quita el filtro).
-- **Metrónomo**: clic que suena mientras reproduces, alineado al siguiente pulso de la canción.
-- **Pausa del bucle**: `− N s +` en la fila del metrónomo deja ese silencio entre pasada y
-  pasada del bucle A-B (0 s de fábrica). Se guarda con los atajos.
-  `−`/`+` cambian el tempo (40–240 BPM, un clic en el número vuelve a 120). El chip
-  **Auto** muestra el tempo y el compás detectados y los aplica solo; el botón de compás
-  cicla 2, 3, 4, 5, 6 y 7 pulsos. Si eliges el compás a mano, se respeta hasta cambiar de
-  canción, y el primer pulso de cada compás suena más agudo.
-- **Atajos…** (abajo a la izquierda, o `Ctrl+K`) reasigna las teclas y las guarda.
+</div>
 
-La biblioteca y los fragmentos se guardan en `%APPDATA%\StemRuner\library.json`; los atajos,
-la interfaz, el idioma, la carpeta de descargas y el resto de ajustes, en
-`%APPDATA%\StemRuner\settings.json`.
+![StemRuner practising a 15-minute song: waveform, two lanes, A-B markers, saved fragments, metronome and speed controls](assets/preview.png)
 
-**Ajustes** (`Ctrl+K`) tiene una pestaña por ámbito: **Interfaz**, **Atajos** y **YT-DLP**.
-En **Interfaz** eliges el **Tema** (**Sistema**, **Claro** u **Oscuro**) y, con el tema oscuro, el
-**Modo OLED**, que cambia los fondos y paneles por negro puro.
+---
 
-## Idiomas
+> **A desktop practice player for musicians.** Import a song, drag an A-B span on the waveform, loop it, change the speed with the pitch intact, and save the span as a named *fragment* of that song. When a part is too dense to hear, separate the song into stems and practise one instrument at a time.
 
-La interfaz está en español e inglés. La primera vez toma el idioma del sistema y puedes
-cambiarlo en **Ajustes…** (`Ctrl+K`) → **Interfaz** → **Idioma**: **Sistema**, **Español** o **English**, sin
-reiniciar. Los textos viven en `locales/es.json` (el texto original) y `locales/en.json` (la
-traducción), y se incrustan en el ejecutable al compilar.
+Unlike a media player, every control here serves repetition: the loop survives seeks, the speed is global, fragments remember their own speed, and the metronome locks to the song instead of to a clock of its own.
+
+---
+
+## Features
+
+| | Feature | What it does |
+| --- | --- | --- |
+| 🎧 | **Library** | mp3, flac, wav, m4a and video (mp4, m4v, mov), dragged in or picked from disk. Search, filter by fragments/stems, sort by date or artist. |
+| ▶️ | **A-B loop** | Drag to mark, grab either handle to adjust, mark A and B at the playhead, loop on drop while it plays. |
+| 🐢 | **Pitch-preserved speed** | 0.25×–2× in 0.05 steps, global across songs, remembered per fragment. |
+| ✂️ | **Named fragments** | Save a span with a name, tags and speed, draw it on the wave, cut it at the playhead, merge several into one loop. |
+| 🔍 | **Waveform workbench** | Peaks / RMS / detail rendering, zoom with the wheel, minimap of the whole song, centre-drag panning, 5.1 layout. |
+| 🥁 | **Metronome** | Click aligned to the song, 40–240 BPM, 2–7 beats per bar, automatic tempo and time-signature detection, loop gap. |
+| 🎛️ | **Stem separation** | Install a portable audio-separator environment, pick a model, split into 2, 4 or 6 stems, with GPU detection and progress. |
+| 🎚️ | **Multitrack mixer** | One lane per stem with its own wave, volume, mute and solo; the engine mixes them live. |
+| 🎬 | **Video** | Dock the video over the tracks, detach it into a floating window, minimise or maximise it; it follows every seek and loop. |
+| 🌐 | **YouTube** | Paste a URL, download audio or video with yt-dlp (installed and SHA-256 verified from inside the app). |
+| 🌗 | **Interface** | System / light / dark theme, OLED black, text size, Spanish and English, every shortcut remappable. |
+
+---
+
+## Quick Start
 
 ```sh
-$env:STEMRUNER_LANG='en'; cargo run   # fuerza un idioma sin tocar los ajustes
+git clone https://github.com/BarbarianTarkus/StemRuner.git
+cd StemRuner
+cargo run
 ```
 
-## Instalador (Windows)
+Needs Windows and a Rust toolchain with edition 2024 (1.85+). The first build compiles Rune
+from the pinned revision, so it takes a while; after that `cargo run` starts in seconds.
 
-`powershell -ExecutionPolicy Bypass -File package.ps1` compila en release y deja
-`release\StemRuner.msix`, firmado con un certificado de desarrollo `devcert.pfx` (creado la
-primera vez). Para instalarlo hay que confiar antes en ese certificado, una vez por máquina y
-como administrador: `winapp cert install devcert.pfx`; después, doble clic en el `.msix` o
-`Add-AppxPackage release\StemRuner.msix`. Ojo: dentro de un paquete MSIX, `%APPDATA%\StemRuner`
-se redirige al almacén local del paquete (los datos siguen ahí, en `%LOCALAPPDATA%\Packages\...`).
+<details>
+<summary><b>Install the packaged app (MSIX)</b></summary>
 
-## Desarrollo
+`package.ps1` builds the release binary, generates the manifest, updates the tile art from
+`assets/icon.svg` and signs `release\StemRuner.msix` with the development certificate.
+
+```powershell
+winget install --id microsoft.winappcli   # once, provides the SDK build tools
+powershell -ExecutionPolicy Bypass -File package.ps1
+winapp cert install devcert.pfx          # once per machine, as administrator
+Add-AppxPackage release\StemRuner.msix
+```
+
+Inside the MSIX, `%APPDATA%\StemRuner` is redirected into the package's local store; the
+library and settings live at `%LOCALAPPDATA%\Packages\...` from then on.
+
+</details>
+
+<details>
+<summary><b>Development</b></summary>
 
 ```sh
-rune dev        # ventana con recarga en caliente de src/
-cargo test      # pruebas headless (Rune Runtime) + decodificación, voz y metrónomo
-cargo run -- --scene demo --snap preview.png   # canción sintética, sin archivos ni altavoces
-$env:STEMRUNER_OPEN='C:\ruta\cancion.flac'; cargo run   # abre esa canción al arrancar
-$env:STEMRUNER_DECODE='C:\ruta\cancion.flac'; cargo run   # solo decodifica e informa (sin ventana)
+rune dev                                   # hot reload of src/
+cargo test                                 # headless Rune runtime, decoding, voices, metronome
+cargo run -- --scene demo --snap shot.png  # synthetic song, no files and no speakers
+cargo run -- --scene multi --snap shot.png # multitrack workbench
 ```
 
-Audio: Rune solo reproduce audio en Linux/macOS, así que la salida usa `cpal` (WASAPI en
-Windows) y el *time-stretch* usa `signalsmith-stretch` (no cambia el tono). El metrónomo abre
-su propio stream solo cuando lo enciendes.
+`--script events.json --at 1.0 --tree tree.json` drive the UI before the snapshot and dump
+the accessibility tree; that is how the screenshots in this README are made.
 
-## Rune pin
+</details>
 
-Pinned to Rune `dev` revision `dac9c282dd97`. Update `rune` and every `[patch.crates-io]`
-entry together, then run `rune check --pins-only`.
+<details>
+<summary><b>Environment variables</b></summary>
+
+| Variable | Effect |
+| --- | --- |
+| `STEMRUNER_OPEN` | Path of a song to open at startup. |
+| `STEMRUNER_DECODE` | Decode that file, print sample rate, channels and duration, exit without a window. |
+| `STEMRUNER_LANG` | Force `es` or `en` for one run, ignoring the saved language. |
+
+</details>
+
+<details>
+<summary><b>Where your data lives</b></summary>
+
+| Path | Contents |
+| --- | --- |
+| `%APPDATA%\StemRuner\library.json` | Songs and their fragments. |
+| `%APPDATA%\StemRuner\settings.json` | Theme, language, shortcuts, download folder, separation setup. |
+| `%LOCALAPPDATA%\StemRuner\stems\<song>\<model>\` | Separated stems, as flac. |
+| `%LOCALAPPDATA%\StemRuner\bin\yt-dlp.exe` | Portable yt-dlp installed by the app. |
+
+</details>
+
+---
+
+## Stem separation
+
+![The same song split into six stems: vocals, drums, bass, other, guitar and piano, each with its own wave, volume, mute and solo](assets/multitrack.png)
+
+The app does not bundle a Python stack; it builds one next to your data the first time you ask
+for it:
+
+1. **Set up the engine** — stem separation screen → install: a portable Python, a venv and
+   `audio-separator` with PyTorch and ONNX, inside `%LOCALAPPDATA%\StemRuner`.
+2. **Pick a model** — Demucs (2/4/6 stems), MDX23C and BS-Roformer, with an estimate of load
+   and time for your hardware.
+3. **Separate** — progress and logs stream into the panel; the stems land in the song's folder
+   and **Multitrack** switches to one lane per stem.
+
+Hardware is probed before the run (CPU, CUDA, ROCm, DirectML) and the estimate uses the median
+pace of previous runs with the same model and device.
+
+---
+
+## Tech Stack
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Language | Rust 2024, `#![forbid(unsafe_code)]` | One binary, no runtime, no GC in the audio path. |
+| UI | [Rune](https://github.com/anomalyco/rune) (pinned `dev` rev) | Native GPU UI with a headless renderer for screenshots and tests. |
+| Audio out | `cpal` (WASAPI) | Rune only plays audio on Linux/macOS; Windows needs its own stream. |
+| Time-stretch | `signalsmith-stretch` | Speed changes that keep the pitch. |
+| Decoding | `symphonia` (mp3, flac, wav, mp4/aac) | Pure Rust, no ffmpeg for audio. |
+| i18n | `rust-i18n` + `sys-locale` | Embedded `locales/*.json`, language at first run. |
+| Storage | `serde_json` | Human-readable library and settings. |
+| Downloads | `yt-dlp` | Installed by the app, checked against the official SHA-256. |
+| Packaging | MSIX via the winapp CLI | Store-style install, tiles from `assets/icon.svg`. |
+
+```
+src/
+  main.rs          entry point, scenes, env hooks
+  library.rs       songs on disk, fragments, containers
+  settings.rs      theme, language, shortcuts, separation setup
+  session.rs       what to restore on the next start
+  tempo.rs         beat and time-signature detection
+  metronome.rs     the click stream
+  ytdlp.rs         yt-dlp detection, install, download, ffmpeg
+  audio/           decode, stretch, mix, output stream
+  stems/           models, catalogue, install, separation, history
+  app/state/       one module per concern: songs, transport, zoom, video, mix, metro, fragments
+  app/tests/       headless tests
+  view/            one module per surface: practice, tracks, sidebar, overview, wave, settings…
+locales/           es.json, en.json
+assets/            icon and screenshots
+```
+
+---
+
+## Roadmap
+
+- [x] Library, waveform, zoom and minimap
+- [x] A-B loop, merged loop of several fragments
+- [x] Pitch-preserved speed, per-fragment speed
+- [x] Named fragments with tags, cut and update
+- [x] Metronome with automatic tempo and bar detection
+- [x] Video docked and in a floating window
+- [x] YouTube download with a verified yt-dlp
+- [x] Stem separation and the multitrack mixer
+- [x] Spanish and English UI, themes, remappable shortcuts
+- [ ] Release installer signed with a real certificate instead of `devcert.pfx`
+- [ ] Manual and README in Spanish
+
+---
+
+## Contributing
+
+1. Fork the repo and create a branch off `master`.
+2. Keep the rules in [AGENTS.md](AGENTS.md): English in code and commits, one logical change
+   per commit, a test for every new branch or loop.
+3. Run `cargo test` and `cargo run` before pushing; open the PR with what changed and why.
+
+---
+
+## License
+
+MIT — BarbarianTarkus. See [LICENSE](LICENSE).
+
+<div align="center"><sub>Built with <a href="https://github.com/anomalyco/rune">Rune</a>.</sub></div>
