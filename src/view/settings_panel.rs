@@ -819,18 +819,26 @@ fn install_card(s: &State, p: &Pal) -> El {
                 .w_full()
                 .gap(12.0)
                 .items_center()
-                .child(
-                    flat(
-                        p,
-                        "ytdlp-repo",
-                        t!("O descárgalo tú mismo desde github.com/yt-dlp/yt-dlp"),
-                    )
-                    .on_press(|_s: &mut State, tx: &mut Tx| {
-                        let _ = tx.open_url(crate::ytdlp::REPO_URL);
-                    })
-                    .grow(1.0)
-                    .min_w(0.0),
-                )
+                .child({
+                    let label = t!("Repositorio Oficial").to_string();
+                    row()
+                        .key("ytdlp-repo")
+                        .role("button")
+                        .label(label.clone())
+                        .gap(7.0)
+                        .items_center()
+                        .px(9.0)
+                        .py(4.0)
+                        .radius(6.0)
+                        .hover_fill(p.line)
+                        .press_fill(p.line)
+                        .on_press(|_s: &mut State, tx: &mut Tx| {
+                            let _ = tx.open_url(crate::ytdlp::REPO_URL);
+                        })
+                        .child(github_mark(14.0, p.text))
+                        .child(text(label).font(p.t(type_::BODY)).color(p.text))
+                })
+                .child(el().grow(1.0))
                 .child(
                     filled_button(p, "ytdlp-install", t!("Instalar yt-dlp"))
                         .on_press(|s: &mut State| s.ytdlp.install()),

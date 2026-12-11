@@ -347,6 +347,6 @@
   "Instalar yt-dlp": "Instalar yt-dlp",
   "StemRuner descarga el yt-dlp.exe oficial de la última versión en su propia carpeta; no toca el PATH ni el resto del sistema.": "StemRuner descarga el yt-dlp.exe oficial de la última versión en su propia carpeta; no toca el PATH ni el resto del sistema.",
   "Falta yt-dlp: instálalo desde Ajustes → YT-DLP o ponlo en el PATH.": "Falta yt-dlp: instálalo desde Ajustes → YT-DLP o ponlo en el PATH.",
-  "O descárgalo tú mismo desde github.com/yt-dlp/yt-dlp": "O descárgalo tú mismo desde github.com/yt-dlp/yt-dlp",
-  "yt-dlp debe estar instalado y en el PATH, o puedes usar la copia portátil de StemRuner.": "yt-dlp debe estar instalado y en el PATH, o puedes usar la copia portátil de StemRuner."
+  "yt-dlp debe estar instalado y en el PATH, o puedes usar la copia portátil de StemRuner.": "yt-dlp debe estar instalado y en el PATH, o puedes usar la copia portátil de StemRuner.",
+  "Repositorio Oficial": "Repositorio Oficial"
 }
